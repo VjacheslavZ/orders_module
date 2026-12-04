@@ -1,0 +1,65 @@
+[
+  {
+    "id": "prd_oak_desk",
+    "name": "Oak Desk",
+    "shortDescription": "Solid oak desk, 140 x 70 cm.",
+    "inStock": 5,
+    "allowSellingWhenOutOfStock": false,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 24999, "eurMinor": 28999 }
+  },
+  {
+    "id": "prd_office_chair",
+    "name": "Ergonomic Office Chair",
+    "shortDescription": "Last one in stock: use it to try two orders at once.",
+    "inStock": 1,
+    "allowSellingWhenOutOfStock": false,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 12999, "eurMinor": 14999 }
+  },
+  {
+    "id": "prd_laptop_14",
+    "name": "14\" Laptop",
+    "shortDescription": "Out of stock, but can be pre-ordered.",
+    "inStock": 0,
+    "allowSellingWhenOutOfStock": true,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 89900, "eurMinor": 104900 }
+  },
+  {
+    "id": "prd_monitor_27",
+    "name": "27\" Monitor",
+    "shortDescription": "Out of stock and not sold when out of stock.",
+    "inStock": 0,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 22999, "eurMinor": 26999 }
+  },
+  {
+    "id": "prd_headphones",
+    "name": "Wireless Headphones",
+    "shortDescription": "Sold in GBP only (not available to IE customers).",
+    "inStock": 40,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 7999 }
+  },
+  {
+    "id": "prd_table_lamp",
+    "name": "Table Lamp",
+    "shortDescription": "Sold in EUR only (not available to GB customers).",
+    "inStock": 12,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": { "eurMinor": 3999 }
+  },
+  {
+    "id": "prd_coffee_mug",
+    "name": "Coffee Mug",
+    "shortDescription": "No category: only whole-order coupons apply.",
+    "inStock": 100,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": { "gbpMinor": 899, "eurMinor": 999 }
+  }
+]

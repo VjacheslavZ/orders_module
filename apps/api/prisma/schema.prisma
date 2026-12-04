@@ -1,0 +1,230 @@
+// Orders module data model.
+// Money: integers in minor units (pence / cents), always net of VAT unless named *Total.
+// pg-boss keeps its job tables in its own `pgboss` schema in the same database.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Country {
+  GB
+  IE
+}
+
+enum Currency {
+  GBP
+  EUR
+}
+
+enum ProductCategory {
+  furniture
+  electronics
+}
+
+enum OrderStatus {
+  awaiting_payment
+  confirmed
+  cancelled
+  refunded
+}
+
+enum PaymentStatus {
+  pending
+  failed
+  paid
+  expired
+  refund_pending
+  refund_failed
+  refunded
+}
+
+enum PaymentOutcome {
+  success
+  failure
+}
+
+enum RefundStatus {
+  pending
+  succeeded
+  failed
+}
+
+enum NotificationType {
+  order_confirmed
+  refund_completed
+}
+
+enum NotificationStatus {
+  pending
+  sent
+  failed
+}
+
+// ---------- Existing data (owned by the customers / catalogue team) ----------
+
+model Customer {
+  id                   String           @id
+  name                 String
+  email                String           @unique
+  deliveryCountry      Country          @map("delivery_country")
+  orderCurrency        Currency         @map("order_currency")
+  completedOrdersCount Int              @default(0) @map("completed_orders_count")
+  abandonedOrdersCount Int              @default(0) @map("abandoned_orders_count")
+  coupons              CustomerCoupon[]
+  orders               Order[]
+
+  @@map("customers")
+}
+
+/// customer.discountCoupons[] from the brief, moved to its own table so a coupon
+/// can be locked, reserved by one unpaid order and redeemed exactly once.
+model CustomerCoupon {
+  id                 String           @id @default(uuid(7))
+  customerId         String           @map("customer_id")
+  code               String
+  expired            Boolean          @default(false)
+  discountPercentage Int              @map("discount_percentage")
+  category           ProductCategory?
+  /// Unpaid order currently holding the coupon (released on expiry).
+  reservedByOrderId  String?          @unique @map("reserved_by_order_id")
+  /// Paid order that used the coupon (single use).
+  redeemedByOrderId  String?          @unique @map("redeemed_by_order_id")
+  customer           Customer         @relation(fields: [customerId], references: [id])
+
+  @@unique([customerId, code])
+  @@map("customer_coupons")
+}
+
+/// priceList { gbpMinor?, eurMinor? } from the brief is flattened into two columns.
+model Product {
+  id                         String           @id
+  name                       String
+  shortDescription           String           @map("short_description")
+  inStock                    Int              @map("in_stock")
+  allowSellingWhenOutOfStock Boolean          @default(false) @map("allow_selling_when_out_of_stock")
+  category                   ProductCategory?
+  priceGbpMinor              Int?             @map("price_gbp_minor")
+  priceEurMinor              Int?             @map("price_eur_minor")
+  orderItems                 OrderItem[]
+
+  @@map("products")
+}
+
+// ---------- Orders module ----------
+
+model Order {
+  id               String           @id @default(uuid(7))
+  /// Human-friendly order number shown to customers.
+  number           Int              @unique @default(autoincrement())
+  customerId       String           @map("customer_id")
+  /// Snapshots: later customer changes must not alter an existing order.
+  customerEmail    String           @map("customer_email")
+  deliveryCountry  Country          @map("delivery_country")
+  currency         Currency
+  vatRateBps       Int              @map("vat_rate_bps")
+  couponId         String?          @map("coupon_id")
+  couponCode       String?          @map("coupon_code")
+  couponPercentage Int?             @map("coupon_percentage")
+  subtotalNet      Int              @map("subtotal_net")
+  discountTotal    Int              @map("discount_total")
+  vatTotal         Int              @map("vat_total")
+  total            Int
+  status           OrderStatus      @default(awaiting_payment)
+  paymentStatus    PaymentStatus    @default(pending) @map("payment_status")
+  expiresAt        DateTime         @map("expires_at")
+  paidAt           DateTime?        @map("paid_at")
+  cancelledAt      DateTime?        @map("cancelled_at")
+  refundedAt       DateTime?        @map("refunded_at")
+  /// Client-supplied Idempotency-Key of the create request (safe retries).
+  idempotencyKey   String?          @unique @map("idempotency_key")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  customer         Customer         @relation(fields: [customerId], references: [id])
+  items            OrderItem[]
+  paymentAttempts  PaymentAttempt[]
+  refund           Refund?
+  notifications    Notification[]
+
+  @@index([paymentStatus, expiresAt])
+  @@index([customerId, createdAt])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+/// Price snapshot per line; totals are never recomputed from the catalogue.
+model OrderItem {
+  id           String           @id @default(uuid(7))
+  orderId      String           @map("order_id")
+  productId    String           @map("product_id")
+  productName  String           @map("product_name")
+  category     ProductCategory?
+  quantity     Int
+  unitPriceNet Int              @map("unit_price_net")
+  lineNet      Int              @map("line_net")
+  discount     Int
+  vat          Int
+  lineTotal    Int              @map("line_total")
+  order        Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product      Product          @relation(fields: [productId], references: [id])
+
+  @@unique([orderId, productId])
+  @@map("order_items")
+}
+
+// ---------- Payments module ----------
+
+model PaymentAttempt {
+  id             String         @id @default(uuid(7))
+  orderId        String         @map("order_id")
+  outcome        PaymentOutcome
+  failureReason  String?        @map("failure_reason")
+  idempotencyKey String?        @unique @map("idempotency_key")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  order          Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("payment_attempts")
+}
+
+/// One full refund per order (partial refunds are out of scope).
+model Refund {
+  id                String       @id @default(uuid(7))
+  orderId           String       @unique @map("order_id")
+  amount            Int
+  status            RefundStatus @default(pending)
+  providerReference String?      @map("provider_reference")
+  failureReason     String?      @map("failure_reason")
+  attempts          Int          @default(0)
+  createdAt         DateTime     @default(now()) @map("created_at")
+  completedAt       DateTime?    @map("completed_at")
+  order             Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("refunds")
+}
+
+// ---------- Notifications module ----------
+
+/// Delivery log; the unique key makes email jobs idempotent across retries.
+model Notification {
+  id        String             @id @default(uuid(7))
+  orderId   String             @map("order_id")
+  type      NotificationType
+  recipient String
+  status    NotificationStatus @default(pending)
+  attempts  Int                @default(0)
+  lastError String?            @map("last_error")
+  sentAt    DateTime?          @map("sent_at")
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+  order     Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, type])
+  @@map("notifications")
+}
