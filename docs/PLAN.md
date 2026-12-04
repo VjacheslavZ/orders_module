@@ -4,6 +4,13 @@ Small, ordered steps. Each step ends as one commit with its own tests. `[x]` = d
 
 Order matters: Phase 1 comes first so every flow ships with integration tests. Phase 4 needs Phase 3, because a payment must be checked against expiry. Phases 5 and 6 need Phase 4.
 
+## Workflow
+
+- **Each phase is developed in its own branch**, created from an up-to-date `main`: `phase-<n>-<short-name>`, e.g. `phase-2-create-order`.
+- Each step is one commit on that branch. Tick the step in this file in the same commit.
+- When the phase is complete, push the branch and open a pull request into `main`. Merge it only when CI is green.
+- Nothing is committed directly to `main`. Phase 0 and step 1.1 were committed to `main` before this rule was introduced.
+
 ## Phase 0: Foundation
 
 - [x] **0.1** Create the GitHub repo, `.gitignore` for the PDFs, and the initial commit
@@ -27,9 +34,9 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
   - `integration` job: apply migrations to an empty Postgres, fail if `schema.prisma` has changes without a migration, seed, run the integration tests.
 
   Done when the first run on GitHub is green.
-- [ ] **1.2** Integration test setup with Testcontainers: a Postgres container, migrate and seed, then a Nest test app built on the real modules
-- [ ] **1.3** A smoke test that runs `GET /products` and `GET /orders` against the container
-- [ ] **1.4** Domain error classes, plus one exception filter that maps them to HTTP 404/409/422, so error responses have one stable shape
+- [x] **1.2** Integration test setup with Testcontainers: a Postgres container, migrate and seed, then a Nest test app built on the real modules
+- [x] **1.3** A smoke test that runs `GET /products` and `GET /orders` against the container
+- [x] **1.4** Domain error classes, plus one exception filter that maps them to HTTP 404/409/422, so error responses have one stable shape
 
 ## Phase 2: Create order
 

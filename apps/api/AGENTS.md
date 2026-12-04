@@ -10,6 +10,13 @@ NestJS 12 (ESM only): relative imports end in `.js`, use `import.meta.dirname` i
 - `src/modules/{catalog,customers,orders,payments,notifications}`: domain modules.
   Job consumers live in `*.processor.ts` and are registered only through `*.worker.module.ts`.
 
+## Tests
+
+- Unit: `*.spec.ts` next to the code (`pnpm test`), for pure logic such as pricing.
+- Integration: `test/**/*.e2e-spec.ts` (`pnpm test:e2e`, needs Docker). Each file gets its own copy of
+  the migrated and seeded database (`test/setup-database.ts`); start the real app with
+  `createTestApp()` from `test/support/test-app.ts` and call it with supertest.
+
 ## Rules
 
 - Validation: Zod schemas from `@orders/shared` with `@Body({ schema })` / `@Query({ schema })`
@@ -21,3 +28,7 @@ NestJS 12 (ESM only): relative imports end in `.js`, use `import.meta.dirname` i
 - Job handlers are at-least-once and must be idempotent.
 - No external calls (email, payment provider) inside a database transaction.
 - Money is integer minor units.
+- Errors: throw `AppError` subclasses (`src/common/errors/app-error.ts`), not Nest HTTP exceptions:
+  `NotFoundError` 404, `ConflictError` 409 (conflicts with the current state, retry may differ),
+  `BusinessRuleError` 422 (breaks a rule; retrying will not help). Add the code to `ErrorCode` in
+  `packages/shared/src/errors.ts`. `ApiExceptionFilter` renders every error as `ApiErrorBody`.

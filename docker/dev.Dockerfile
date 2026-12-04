@@ -21,4 +21,10 @@ ENV pnpm_config_verify_deps_before_run=false
 # No update banner in the logs.
 ENV pnpm_config_update_notifier=false
 
+# tsc --watch (api, worker, shared) watches each file separately by default. On a
+# bind mount that watch is lost once an editor or tool replaces the file (write to temp,
+# rename), and later saves to that file go unnoticed. Watching the parent directory
+# catches every save.
+ENV TSC_WATCHFILE=UseFsEventsOnParentDirectory
+
 WORKDIR /app

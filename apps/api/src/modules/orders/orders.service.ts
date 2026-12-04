@@ -1,10 +1,6 @@
-import {
-  Inject,
-  Injectable,
-  NotFoundException,
-  NotImplementedException,
-} from '@nestjs/common';
+import { Inject, Injectable, NotImplementedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { OrderNotFoundError } from './orders.errors.js';
 import { TransactionHost, Transactional } from '@nestjs-cls/transactional';
 import type {
   CreateOrderInput,
@@ -62,7 +58,7 @@ export class OrdersService {
       where: { id },
       include: orderDetailInclude,
     });
-    if (!order) throw new NotFoundException(`Order ${id} not found`);
+    if (!order) throw new OrderNotFoundError(id);
     return toOrderDetail(order);
   }
 

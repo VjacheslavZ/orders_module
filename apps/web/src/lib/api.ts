@@ -1,5 +1,7 @@
 import {
   IDEMPOTENCY_KEY_HEADER,
+  type ApiErrorBody,
+  type ApiErrorDetail,
   type CreateOrderInput,
   type Currency,
   type OrderDetailDto,
@@ -10,12 +12,17 @@ import {
   type QuoteDto,
 } from '@orders/shared'
 
+/** A failed API call. Branch on `code` (see ErrorCode in @orders/shared), not on `message`. */
 export class ApiError extends Error {
   readonly status: number
+  readonly code: string
+  readonly details: ApiErrorDetail[]
 
-  constructor(status: number, message: string) {
-    super(message)
+  constructor(status: number, body: Partial<ApiErrorBody> | null) {
+    super(body?.message ?? `Request failed (${status})`)
     this.status = status
+    this.code = body?.code ?? 'UNKNOWN'
+    this.details = body?.details ?? []
   }
 }
 
@@ -26,10 +33,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
   const body = await response.json().catch(() => null)
   if (!response.ok) {
-    const message = Array.isArray(body?.message)
-      ? body.message.join(', ')
-      : (body?.message ?? response.statusText)
-    throw new ApiError(response.status, message)
+    throw new ApiError(response.status, body as Partial<ApiErrorBody> | null)
   }
   return body as T
 }
