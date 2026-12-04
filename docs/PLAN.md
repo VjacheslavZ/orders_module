@@ -4,6 +4,13 @@ Small, ordered steps. Each step ends as one commit with its own tests. `[x]` = d
 
 Order matters: Phase 1 comes first so every flow ships with integration tests. Phase 4 needs Phase 3, because a payment must be checked against expiry. Phases 5 and 6 need Phase 4.
 
+## Workflow
+
+- **Each phase is developed in its own branch**, created from an up-to-date `main`: `phase-<n>-<short-name>`, e.g. `phase-2-create-order`.
+- Each step is one commit on that branch. Tick the step in this file in the same commit.
+- When the phase is complete, push the branch and open a pull request into `main`. Merge it only when CI is green.
+- Nothing is committed directly to `main`. Phase 0 and step 1.1 were committed to `main` before this rule was introduced.
+
 ## Phase 0: Foundation
 
 - [x] **0.1** Create the GitHub repo, `.gitignore` for the PDFs, and the initial commit
