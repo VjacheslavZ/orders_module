@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # prisma.config.ts reads it on every command; generate does not connect.
+      DATABASE_URL: postgresql://orders:orders@localhost:5432/orders?schema=public
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - name: Build shared contracts and generate Prisma client
+        run: |
+          pnpm build:shared
+          pnpm --filter api db:generate
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
+
+  integration:
+    name: Migrations and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: orders
+          POSTGRES_PASSWORD: orders
+          POSTGRES_DB: orders
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U orders -d orders"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://orders:orders@localhost:5432/orders?schema=public
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - name: Build shared contracts and generate Prisma client
+        run: |
+          pnpm build:shared
+          pnpm --filter api db:generate
+
+      - name: Apply migrations to an empty database
+        run: pnpm --filter api db:deploy
+      - name: Check migrations match schema.prisma
+        working-directory: apps/api
+        # Exit code 2 = schema.prisma has changes with no migration (run `pnpm db:migrate`).
+        run: pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      - name: Seed
+        run: pnpm db:seed
+
+      # Testcontainers starts its own Postgres through the runner's Docker.
+      - name: Integration tests
+        run: pnpm --filter api test:e2e
