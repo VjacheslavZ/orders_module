@@ -22,7 +22,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 
 ## Phase 1: Test infrastructure and CI
 
-- [ ] **1.1** CI on GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), on every push to `main` and every pull request:
+- [x] **1.1** CI on GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), on every push to `main` and every pull request:
   - `check` job: lint, typecheck, unit tests, production build, `docker-compose.yml` validation;
   - `integration` job: apply migrations to an empty Postgres, fail if `schema.prisma` has changes without a migration, seed, run the integration tests.
 
