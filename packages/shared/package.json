@@ -1,0 +1,24 @@
+{
+  "name": "@orders/shared",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Contracts shared by the API, worker and web app: enums, Zod request schemas, response types, job names and payloads.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}
