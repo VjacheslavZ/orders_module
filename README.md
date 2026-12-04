@@ -1,0 +1,212 @@
+# Orders module
+
+An Orders module for a small e-commerce system: customers browse products, create orders with an optional discount coupon, pay (simulated), get a confirmation email, and can request a full refund. Unpaid orders expire automatically after 10 minutes.
+
+- **Backend:** NestJS 12 + TypeScript, Prisma 7, PostgreSQL 17, pg-boss (job queue in Postgres)
+- **Frontend:** React 19 + Vite, TanStack Query, React Router, Tailwind CSS v4 + shadcn/ui
+- **Monorepo:** pnpm workspaces: `apps/api`, `apps/web`, `packages/shared`
+
+Architecture details, diagrams and flows: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+> **Status: scaffold.** Infrastructure, data model, seed data, module wiring, read endpoints, the pricing engine and the UI are in place. The write flows (create order, pay, expire, refund, emails) are stubbed and return `501`; see [Implementation status](#implementation-status).
+
+---
+
+## Quick start
+
+**Requirements:** Docker. Running the apps outside Docker also needs Node.js ≥ 22.12 (see `.nvmrc`) and pnpm ≥ 11.
+
+### With Docker (everything, with hot reload)
+
+```bash
+docker compose up
+```
+
+Open **http://localhost:5174**. The API is at http://localhost:3001/api (health: `/api/health`). Emails arrive at http://localhost:8025 (Mailpit).
+
+| Service | What it runs |
+|---|---|
+| `postgres`, `mailpit` | Database and local email inbox |
+| `setup` | One-shot, on every `up`: `pnpm install`, build `packages/shared`, `prisma generate`, `prisma migrate deploy`, seed if the database is empty |
+| `api`, `worker` | The two NestJS processes in watch mode: they restart on change in about 3 s |
+| `web` | Vite dev server with HMR |
+| `shared` | Rebuilds `packages/shared` on change; the API, worker and web app pick it up |
+
+The source is bind-mounted, so edits on the host apply immediately. `node_modules` lives in Docker volumes because the container needs Linux binaries. After changing dependencies, run `docker compose up` again (`setup` reinstalls).
+
+Useful commands:
+
+```bash
+docker compose logs -f api worker               # follow backend logs
+docker compose exec api pnpm db:migrate --name <change>   # create a migration
+docker compose exec api pnpm db:reset           # drop, migrate and reseed the database
+docker compose down -v                          # stop and delete the database and node_modules volumes
+```
+
+Simulation settings can be passed from the shell, e.g. `EMAIL_FAILURE_RATE=0.5 PAYMENT_WINDOW_SECONDS=60 docker compose up`.
+
+### Without Docker for the apps
+
+```bash
+pnpm install
+cp apps/api/.env.example apps/api/.env
+
+pnpm infra:up      # PostgreSQL (localhost:5434) + Mailpit only
+pnpm db:migrate    # apply Prisma migrations
+pnpm db:seed       # seed the existing customers and products
+
+pnpm dev           # API :3001 + worker + web :5174
+```
+
+Use one mode at a time: both use the same ports and write to the same build folders.
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Builds `packages/shared`, then runs the API, worker and web app in watch mode |
+| `pnpm test` | Unit tests (Vitest) |
+| `pnpm build` | Production build of all packages |
+| `pnpm db:reset` | Drop the database, re-run migrations and the seed |
+| `pnpm infra:down` | Stop the Docker services |
+
+Ports differ from the defaults (5434, 3001, 5174) so the project can run next to other local projects. Change them in `docker-compose.yml` (`POSTGRES_PORT`), `apps/api/.env` and `apps/web/vite.config.ts`.
+
+### Seed data
+
+`apps/api/prisma/seed-data/{customers,products}.json` follow the data structures from the brief exactly. The seed is idempotent; replace the JSON files with real data and run `pnpm db:seed` again. The sample data covers every business rule:
+
+| Customer | Country / currency | Coupons |
+|---|---|---|
+| `alice@example.com` | GB / GBP | `WELCOME10` (all), `FURNITURE20` (furniture), `SPRING15` (expired) |
+| `bob@example.com` | GB / GBP | none |
+| `sean@example.ie` | IE / EUR | `TECH15` (electronics), `OLD5` (expired) |
+| `aoife@example.ie` | IE / EUR | `LOYAL25` (all) |
+
+Products include the last item in stock (to try two orders at once), a product that can be sold when out of stock, one that cannot, a GBP-only product, a EUR-only product, and one with no category.
+
+---
+
+## Repository layout
+
+```
+apps/
+  api/                    NestJS: one codebase, two processes
+    src/main.ts           HTTP API
+    src/worker.ts         background worker (no HTTP)
+    src/infrastructure/   config, Prisma, transactions (CLS), pg-boss QueueService, health
+    src/modules/
+      catalog/            existing: products, stock reservation
+      customers/          existing: lookup by email, coupons, order counters
+      orders/             quote, create, list, detail, expiry; pricing engine
+      payments/           simulated payments and refunds
+      notifications/      email jobs, delivery log, EmailSender port (SMTP → Mailpit)
+    prisma/               schema, migrations, seed
+  web/                    React SPA: shop → basket/checkout → order detail; orders list
+packages/
+  shared/                 Zod request schemas, response types, enums, job names and payloads
+docker/                   dev image and the setup script used by docker-compose.yml
+docs/                     ARCHITECTURE.md, PLAN.md
+docker-compose.yml        full local stack: postgres, mailpit, setup, api, worker, web, shared
+```
+
+---
+
+## Key technical and architectural decisions
+
+1. **One codebase, two processes (API and worker).** The API only handles requests and *sends* jobs. The worker consumes jobs and runs cron schedules. They share the domain modules but are deployed and scaled separately. Background work such as order expiry never depends on a request or an open browser.
+
+2. **PostgreSQL as the only stateful component; pg-boss for jobs.** Jobs are inserted in the same transaction as the business change (`boss.send(..., { db: fromPrisma(tx) })`), so a job exists if and only if the change committed. This removes the dual-write problem without an outbox table or relay, and leaves one database to operate. The trade-offs (shared load, polling latency) and the path to a dedicated broker are discussed in [ARCHITECTURE.md §9](docs/ARCHITECTURE.md#9-why-pg-boss-instead-of-redis--bullmq).
+
+3. **Modular monolith with one-way dependencies.** The `orders`, `payments` and `notifications` modules own their tables. `payments → orders` is the only dependency between them. Notifications are triggered only through queue jobs, whose contracts live in `packages/shared`.
+
+4. **Transactions that span modules.** `@nestjs-cls/transactional` lets one `@Transactional()` method run a single Prisma transaction across services in different modules. External calls (email, payment provider) never happen inside a transaction.
+
+5. **Compare-and-set state changes instead of locks.** Every status change is a conditional `UPDATE … WHERE payment_status IN (…)`. Races such as pay vs. expire, two orders for the last item, or the same coupon on two orders resolve to exactly one winner, and the loser gets HTTP 409. This is safe across any number of API and worker instances.
+
+6. **Expiry with a precise timer plus a safety net.** Each order gets a delayed job created atomically with it. A cron sweeper runs every minute in case a job is missed, and the payment check also enforces `expires_at > now()`.
+
+7. **Reliable emails.** After a successful payment, a confirmation job is queued in the payment transaction. The worker retries failed deliveries with exponential backoff (8 retries, then a dead-letter queue). A `notifications` table, unique on order id + type, prevents duplicate emails on retry. Email failures never affect payment or order status.
+
+8. **Idempotent API.** `POST /orders` and `POST /orders/:id/payments` accept an `Idempotency-Key` header. The web app generates one per checkout or payment attempt, so double clicks and network retries are safe.
+
+9. **Money and pricing.** All amounts are integers in minor units. Pricing is a pure, unit-tested function (`orders/pricing/pricing.ts`). Orders store price, discount, VAT and total snapshots, so later catalogue or VAT changes never alter existing orders.
+
+10. **One source of truth for contracts.** Zod schemas in `packages/shared` validate requests in NestJS (`StandardSchemaValidationPipe`) and type the web client.
+
+11. **Frontend.** TanStack Query handles server state and polls the order while its status can still change in the background (expiry, refund). The basket lives in `localStorage` and the server recalculates prices on every quote. The layout is responsive: tables on desktop, cards on mobile.
+
+## Business assumptions
+
+The brief leaves these points open; these are the choices made.
+
+1. **Currency and VAT country.** The order currency is the customer's `orderCurrency`; the VAT country is their `deliveryCountry`.
+2. **VAT rates.** Standard rates: **GB 20%**, **IE 23%**. The rate is stored on each order.
+3. **Products without a price** in the customer's currency cannot be ordered by that customer.
+4. **Calculation order.** The discount is applied to the net price, and VAT is calculated on the discounted amount. Rounding is half-up, per line, so lines always add up to the totals.
+5. **Coupon scope.** A coupon with a category discounts only lines in that category. A coupon with `category: null` discounts every line. A coupon that matches no line is rejected.
+6. **Coupon use.** One coupon per order. It must belong to the ordering customer and not be expired. Coupons are **single-use**: reserved when the order is created, released if the order expires, and redeemed on payment.
+7. **Stock.** Reserved when the order is created (unless `allowSellingWhenOutOfStock`) and released when the order expires. Not restocked on refund, because returns are handled outside this module.
+8. **Failed payments.** A failed payment does not cancel the order; the customer can retry until it expires.
+9. **Refunds.** One full refund per paid order, processed asynchronously. If the refund fails, it can be requested again.
+10. **Customer counters.** `completedOrdersCount` increases on payment and `abandonedOrdersCount` on expiry. Refunds do not change them.
+11. **No authentication** (out of scope). The order list can be filtered by email; in production it would be limited to the signed-in customer.
+
+## Implementation status
+
+| Area | Status |
+|---|---|
+| Monorepo, env validation, health check | ✅ |
+| Docker Compose: full stack with hot reload | ✅ |
+| Prisma schema, migration, idempotent seed | ✅ |
+| NestJS modules, CLS transactions, pg-boss queues, DLQs, cron, worker process | ✅ |
+| Catalogue, order list (cursor pagination), order detail | ✅ |
+| Pricing engine + unit tests | ✅ |
+| Stock / coupon reservation, status compare-and-set helpers | ✅ |
+| Web: shop, basket, checkout, orders list, order detail with actions | ✅ (UI wired to the API) |
+| Quote and create order | ⏳ stub (`OrdersService.quote/create`) |
+| Expire order (job + sweeper wired) | ⏳ stub (`OrdersService.expire`) |
+| Pay, request refund, process refund | ⏳ stub (`PaymentsService`) |
+| Confirmation and refund emails | ⏳ stub (`NotificationsService`) |
+| Integration tests (Testcontainers) | ⏳ |
+
+Each stub lists its implementation steps in a `TODO` comment.
+
+## Testing approach
+
+- **Unit (Vitest):** the pricing engine covers VAT per country, category vs. whole-order coupons, rounding, rejected coupons and that totals equal the sum of lines.
+- **Integration (planned, Testcontainers + real Postgres):**
+  - concurrency: two orders for the last item, the same coupon twice, pay vs. expire;
+  - expiry by delayed job and by the sweeper;
+  - email failures retried without changing order status, and no duplicate emails;
+  - refund state changes;
+  - idempotent replays.
+- **End-to-end (planned, Playwright):** one happy path: order → pay → confirmation email in Mailpit → refund.
+
+## Known limitations
+
+- No authentication or authorisation; anyone who knows an email can see that customer's orders.
+- Payment, refund and email providers are simulated.
+- The queue shares the main database (see the trade-offs in ARCHITECTURE.md).
+- Single currency per customer; no currency conversion. Standard VAT rate only.
+
+## Production readiness
+
+Needed before going live:
+
+- **Security:** authentication, orders scoped to the customer, rate limiting, CORS and security headers, secrets in a secret manager.
+- **Payments:** a real provider with signed webhooks as the source of truth for payment and refund status, plus reconciliation jobs.
+- **Database:** managed Postgres with HA and point-in-time recovery, PgBouncer, connection budgets for Prisma and pg-boss, `prisma migrate deploy` as a release step, pg-boss retention settings.
+- **Operations:** container images for the API and worker; autoscaling the API on traffic and the worker on queue depth; graceful shutdown (already enabled).
+- **Observability:** structured logs with request and job IDs, OpenTelemetry tracing, metrics and alerts (DLQ size, oldest job age, expiry lag, email failure rate).
+- **Email:** a real provider behind `EmailSender`, sender domain set up (SPF/DKIM), bounce handling.
+- **CI/CD:** lint, type-check, unit and integration tests, migrations, staged rollout.
+
+## AI-assisted development
+
+AI (Claude Code) was used to:
+
+- analyse the brief and pick out missing requirements;
+- compare architecture options (Redis + BullMQ vs. pg-boss, Fastify vs. NestJS, Drizzle vs. Prisma);
+- check current library APIs against their documentation;
+- scaffold the monorepo.
+
+All decisions were reviewed and some were changed. For example, I replaced BullMQ with pg-boss to get transactional job creation, and chose Prisma for familiarity. Representative prompts and conversation excerpts will be added here.
