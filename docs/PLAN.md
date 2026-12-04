@@ -34,7 +34,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
   - `integration` job: apply migrations to an empty Postgres, fail if `schema.prisma` has changes without a migration, seed, run the integration tests.
 
   Done when the first run on GitHub is green.
-- [ ] **1.2** Integration test setup with Testcontainers: a Postgres container, migrate and seed, then a Nest test app built on the real modules
+- [x] **1.2** Integration test setup with Testcontainers: a Postgres container, migrate and seed, then a Nest test app built on the real modules
 - [ ] **1.3** A smoke test that runs `GET /products` and `GET /orders` against the container
 - [ ] **1.4** Domain error classes, plus one exception filter that maps them to HTTP 404/409/422, so error responses have one stable shape
 

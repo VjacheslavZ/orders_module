@@ -64,6 +64,7 @@ Use one mode at a time: both use the same ports and write to the same build fold
 |---|---|
 | `pnpm dev` | Builds `packages/shared`, then runs the API, worker and web app in watch mode |
 | `pnpm test` | Unit tests (Vitest) |
+| `pnpm --filter api test:e2e` | Integration tests against a real Postgres (Testcontainers, needs Docker) |
 | `pnpm lint` / `pnpm typecheck` | oxlint / TypeScript, all packages |
 | `pnpm build` | Production build of all packages |
 | `pnpm db:reset` | Drop the database, re-run migrations and the seed |
@@ -169,19 +170,24 @@ The brief leaves these points open; these are the choices made.
 | Pay, request refund, process refund | ⏳ stub (`PaymentsService`) |
 | Confirmation and refund emails | ⏳ stub (`NotificationsService`) |
 | CI (GitHub Actions): lint, typecheck, tests, build, migration drift check | ✅ [`ci.yml`](.github/workflows/ci.yml) |
-| Integration tests (Testcontainers) | ⏳ |
+| Integration test harness (Testcontainers, database per test file) | ✅ |
+| Integration tests for each flow | ⏳ added with each flow |
 
 Each stub lists its implementation steps in a `TODO` comment.
 
 ## Testing approach
 
 - **Unit (Vitest):** the pricing engine covers VAT per country, category vs. whole-order coupons, rounding, rejected coupons and that totals equal the sum of lines.
-- **Integration (planned, Testcontainers + real Postgres):**
-  - concurrency: two orders for the last item, the same coupon twice, pay vs. expire;
-  - expiry by delayed job and by the sweeper;
-  - email failures retried without changing order status, and no duplicate emails;
-  - refund state changes;
-  - idempotent replays.
+- **Integration (Vitest + Testcontainers + supertest), `pnpm --filter api test:e2e`, needs Docker:**
+  - One Postgres container per run. Migrations and the seed run once into a template database.
+  - Each test file gets its own copy of it, so files run in parallel and always start from the seed data.
+  - Tests call the real Nest app (`test/support/test-app.ts`) over HTTP; nothing is mocked.
+  - Planned coverage, added with each flow:
+    - concurrency: two orders for the last item, the same coupon twice, pay vs. expire;
+    - expiry by delayed job and by the sweeper;
+    - email failures retried without changing order status, and no duplicate emails;
+    - refund state changes;
+    - idempotent replays.
 - **End-to-end (planned, Playwright):** one happy path: order → pay → confirmation email in Mailpit → refund.
 
 ## Known limitations

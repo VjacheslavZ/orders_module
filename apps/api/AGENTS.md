@@ -10,6 +10,13 @@ NestJS 12 (ESM only): relative imports end in `.js`, use `import.meta.dirname` i
 - `src/modules/{catalog,customers,orders,payments,notifications}`: domain modules.
   Job consumers live in `*.processor.ts` and are registered only through `*.worker.module.ts`.
 
+## Tests
+
+- Unit: `*.spec.ts` next to the code (`pnpm test`), for pure logic such as pricing.
+- Integration: `test/**/*.e2e-spec.ts` (`pnpm test:e2e`, needs Docker). Each file gets its own copy of
+  the migrated and seeded database (`test/setup-database.ts`); start the real app with
+  `createTestApp()` from `test/support/test-app.ts` and call it with supertest.
+
 ## Rules
 
 - Validation: Zod schemas from `@orders/shared` with `@Body({ schema })` / `@Query({ schema })`
