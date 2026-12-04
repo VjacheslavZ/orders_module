@@ -1,1 +1,25 @@
+# Assessment brief (kept local only)
 *.pdf
+
+# Dependencies and build output
+node_modules/
+.pnpm-store/
+dist/
+dist-worker/
+*.tsbuildinfo
+coverage/
+
+# Prisma generated client
+apps/api/src/generated/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
