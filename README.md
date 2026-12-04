@@ -135,6 +135,8 @@ docker-compose.yml        full local stack: postgres, mailpit, setup, api, worke
 
 10. **One source of truth for contracts.** Zod schemas in `packages/shared` validate requests in NestJS (`StandardSchemaValidationPipe`) and type the web client.
 
+    **One error shape.** Every error response is `{ statusCode, code, message, details? }` (`ApiErrorBody` in `packages/shared`). Services throw domain errors (404 not found, 409 conflict with the current state, 422 business rule broken) and one global filter renders them. Validation errors list each failing field in `details`. Unexpected errors become a generic 500 and are logged, so internals never reach the client. Clients branch on `code`.
+
 11. **Frontend.** TanStack Query handles server state and polls the order while its status can still change in the background (expiry, refund). The basket lives in `localStorage` and the server recalculates prices on every quote. The layout is responsive: tables on desktop, cards on mobile.
 
 ## Business assumptions

@@ -8,7 +8,8 @@
  *  - vat      = vatRate x (lineNet - discount)
  *  - rounding = half-up, per line, so line amounts always add up to totals
  */
-import type { ProductCategory } from '@orders/shared';
+import { ErrorCode, type ProductCategory } from '@orders/shared';
+import { BusinessRuleError } from '../../../common/errors/app-error.js';
 
 export interface PricingLineInput {
   productId: string;
@@ -39,9 +40,12 @@ export interface PricingResult {
   total: number;
 }
 
-export class CouponNotApplicableError extends Error {
-  constructor(readonly code: string) {
-    super(`Coupon ${code} does not apply to any item in this order`);
+export class CouponNotApplicableError extends BusinessRuleError {
+  constructor(readonly couponCode: string) {
+    super(
+      ErrorCode.COUPON_NOT_APPLICABLE,
+      `Coupon ${couponCode} does not apply to any item in this order`,
+    );
   }
 }
 
@@ -70,7 +74,13 @@ export function priceOrder(input: {
         ? mulDivHalfUp(lineNet, coupon.discountPercentage, 100)
         : 0;
     const vat = mulDivHalfUp(lineNet - discount, vatRateBps, 10_000);
-    return { ...line, lineNet, discount, vat, lineTotal: lineNet - discount + vat };
+    return {
+      ...line,
+      lineNet,
+      discount,
+      vat,
+      lineTotal: lineNet - discount + vat,
+    };
   });
 
   const sum = (pick: (l: PricedLine) => number) =>

@@ -28,3 +28,7 @@ NestJS 12 (ESM only): relative imports end in `.js`, use `import.meta.dirname` i
 - Job handlers are at-least-once and must be idempotent.
 - No external calls (email, payment provider) inside a database transaction.
 - Money is integer minor units.
+- Errors: throw `AppError` subclasses (`src/common/errors/app-error.ts`), not Nest HTTP exceptions:
+  `NotFoundError` 404, `ConflictError` 409 (conflicts with the current state, retry may differ),
+  `BusinessRuleError` 422 (breaks a rule; retrying will not help). Add the code to `ErrorCode` in
+  `packages/shared/src/errors.ts`. `ApiExceptionFilter` renders every error as `ApiErrorBody`.

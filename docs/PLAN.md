@@ -36,7 +36,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
   Done when the first run on GitHub is green.
 - [x] **1.2** Integration test setup with Testcontainers: a Postgres container, migrate and seed, then a Nest test app built on the real modules
 - [x] **1.3** A smoke test that runs `GET /products` and `GET /orders` against the container
-- [ ] **1.4** Domain error classes, plus one exception filter that maps them to HTTP 404/409/422, so error responses have one stable shape
+- [x] **1.4** Domain error classes, plus one exception filter that maps them to HTTP 404/409/422, so error responses have one stable shape
 
 ## Phase 2: Create order
 
