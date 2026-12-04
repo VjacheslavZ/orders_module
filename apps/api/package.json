@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "build": "prisma generate && nest build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "dev": "pnpm db:generate && concurrently -k -n api,worker -c blue,magenta \"pnpm start:dev\" \"pnpm worker:dev\"",
     "start:dev": "nest start --watch",
     "worker:dev": "nest start --watch --entryFile worker --path tsconfig.worker.json",

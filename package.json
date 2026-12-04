@@ -15,6 +15,7 @@
     "db:reset": "pnpm --filter api db:reset",
     "dev": "pnpm build:shared && pnpm --parallel --filter api --filter web dev",
     "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "lint": "pnpm -r lint"
   }
