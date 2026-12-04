@@ -1,0 +1,23 @@
+# AGENTS.md (apps/api)
+
+NestJS 12 (ESM only): relative imports end in `.js`, use `import.meta.dirname` instead of `__dirname`, tests run on Vitest (`vi.fn()`). Docs index: https://docs.nestjs.com/llms.txt
+
+## Layout
+
+- `src/main.ts`: HTTP API (`AppModule`), global prefix `/api`, `PORT` (3001).
+- `src/worker.ts`: worker process (`WorkerModule`), no HTTP, consumes pg-boss queues.
+- `src/infrastructure/`: config, Prisma, CLS transactions, pg-boss `QueueService`, health.
+- `src/modules/{catalog,customers,orders,payments,notifications}`: domain modules.
+  Job consumers live in `*.processor.ts` and are registered only through `*.worker.module.ts`.
+
+## Rules
+
+- Validation: Zod schemas from `@orders/shared` with `@Body({ schema })` / `@Query({ schema })`
+  and the global `StandardSchemaValidationPipe`.
+- Data access goes through `txHost.tx` (`@nestjs-cls/transactional`), never a raw `PrismaClient`,
+  so every call joins the active `@Transactional()` transaction.
+- Enqueue with `QueueService.send()`; inside a transaction the job commits with it.
+- Status changes are compare-and-set `updateMany` calls (`OrdersService.transition`); never read-then-write.
+- Job handlers are at-least-once and must be idempotent.
+- No external calls (email, payment provider) inside a database transaction.
+- Money is integer minor units.
