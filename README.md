@@ -64,6 +64,7 @@ Use one mode at a time: both use the same ports and write to the same build fold
 |---|---|
 | `pnpm dev` | Builds `packages/shared`, then runs the API, worker and web app in watch mode |
 | `pnpm test` | Unit tests (Vitest) |
+| `pnpm lint` / `pnpm typecheck` | oxlint / TypeScript, all packages |
 | `pnpm build` | Production build of all packages |
 | `pnpm db:reset` | Drop the database, re-run migrations and the seed |
 | `pnpm infra:down` | Stop the Docker services |
@@ -105,6 +106,7 @@ packages/
   shared/                 Zod request schemas, response types, enums, job names and payloads
 docker/                   dev image and the setup script used by docker-compose.yml
 docs/                     ARCHITECTURE.md, PLAN.md
+.github/workflows/ci.yml  CI: lint, typecheck, unit + integration tests, build, migration check
 docker-compose.yml        full local stack: postgres, mailpit, setup, api, worker, web, shared
 ```
 
@@ -166,6 +168,7 @@ The brief leaves these points open; these are the choices made.
 | Expire order (job + sweeper wired) | ⏳ stub (`OrdersService.expire`) |
 | Pay, request refund, process refund | ⏳ stub (`PaymentsService`) |
 | Confirmation and refund emails | ⏳ stub (`NotificationsService`) |
+| CI (GitHub Actions): lint, typecheck, tests, build, migration drift check | ✅ [`ci.yml`](.github/workflows/ci.yml) |
 | Integration tests (Testcontainers) | ⏳ |
 
 Each stub lists its implementation steps in a `TODO` comment.

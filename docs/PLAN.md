@@ -20,11 +20,16 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 - [x] **0.12** Docker Compose dev environment: `docker compose up` runs the whole stack with hot reload
 - [x] **0.13** Commit the scaffold
 
-## Phase 1: Test infrastructure
+## Phase 1: Test infrastructure and CI
 
-- [ ] **1.1** Integration test setup with Testcontainers: a Postgres container, migrate and seed, then a Nest test app built on the real modules
-- [ ] **1.2** A smoke test that runs `GET /products` and `GET /orders` against the container
-- [ ] **1.3** Domain error classes, plus one exception filter that maps them to HTTP 404/409/422, so error responses have one stable shape
+- [ ] **1.1** CI on GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), on every push to `main` and every pull request:
+  - `check` job: lint, typecheck, unit tests, production build, `docker-compose.yml` validation;
+  - `integration` job: apply migrations to an empty Postgres, fail if `schema.prisma` has changes without a migration, seed, run the integration tests.
+
+  Done when the first run on GitHub is green.
+- [ ] **1.2** Integration test setup with Testcontainers: a Postgres container, migrate and seed, then a Nest test app built on the real modules
+- [ ] **1.3** A smoke test that runs `GET /products` and `GET /orders` against the container
+- [ ] **1.4** Domain error classes, plus one exception filter that maps them to HTTP 404/409/422, so error responses have one stable shape
 
 ## Phase 2: Create order
 
@@ -85,6 +90,5 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 ## Phase 8: Hardening and delivery
 
 - [ ] **8.1** Logs with request IDs and job IDs; CORS and Helmet security headers
-- [ ] **8.2** GitHub Actions running lint, type-check, unit tests and integration tests
-- [ ] **8.3** README: update the implementation status table, add the AI usage examples (prompts and the decisions that were changed), add screenshots
-- [ ] **8.4** Final pass: run `pnpm db:reset` and the full manual walkthrough, review against the brief's checklist, tag the release
+- [ ] **8.2** README: update the implementation status table, add the AI usage examples (prompts and the decisions that were changed), add screenshots
+- [ ] **8.3** Final pass: run `pnpm db:reset` and the full manual walkthrough, review against the brief's checklist, tag the release
