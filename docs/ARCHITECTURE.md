@@ -202,6 +202,8 @@ Full schema: [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma)
 
 All money values are integers in minor units.
 
+Ids are UUIDs in native `uuid` columns. New rows get time-ordered UUID v7, which index well. Product ids stay `text`, because they are catalogue codes from the existing data (`prd_oak_desk`). Ids in URLs and cursors are validated as UUIDs (400) before any query runs.
+
 ## 9. Why pg-boss instead of Redis + BullMQ
 
 **Chosen:** pg-boss, because jobs are created in the same transaction as the business change.

@@ -3,6 +3,7 @@ import {
   createOrderSchema,
   IDEMPOTENCY_KEY_HEADER,
   listOrdersQuerySchema,
+  orderIdParamsSchema,
   type CreateOrderInput,
   type ListOrdersQuery,
 } from '@orders/shared';
@@ -18,8 +19,8 @@ export class OrdersController {
   }
 
   @Get(':id')
-  get(@Param('id') id: string) {
-    return this.orders.getDetail(id);
+  get(@Param({ schema: orderIdParamsSchema }) params: { id: string }) {
+    return this.orders.getDetail(params.id);
   }
 
   /** Checkout preview: products, discounts, VAT and total. No side effects. */

@@ -1,9 +1,19 @@
-import { Body, Controller, Headers, HttpCode, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+} from '@nestjs/common';
 import {
   IDEMPOTENCY_KEY_HEADER,
+  orderRouteParamsSchema,
   payOrderSchema,
   type PayOrderInput,
 } from '@orders/shared';
+
+type OrderRouteParams = { orderId: string };
 import { PaymentsService } from './payments.service.js';
 
 @Controller('orders/:orderId')
@@ -14,17 +24,17 @@ export class PaymentsController {
   @Post('payments')
   @HttpCode(200)
   pay(
-    @Param('orderId') orderId: string,
+    @Param({ schema: orderRouteParamsSchema }) params: OrderRouteParams,
     @Body({ schema: payOrderSchema }) input: PayOrderInput,
     @Headers(IDEMPOTENCY_KEY_HEADER) idempotencyKey?: string,
   ) {
-    return this.payments.pay(orderId, input, idempotencyKey);
+    return this.payments.pay(params.orderId, input, idempotencyKey);
   }
 
   /** Full refund of a paid order; processed asynchronously. */
   @Post('refund')
   @HttpCode(202)
-  refund(@Param('orderId') orderId: string) {
-    return this.payments.requestRefund(orderId);
+  refund(@Param({ schema: orderRouteParamsSchema }) params: OrderRouteParams) {
+    return this.payments.requestRefund(params.orderId);
   }
 }

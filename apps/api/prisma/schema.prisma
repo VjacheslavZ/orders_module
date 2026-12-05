@@ -70,7 +70,7 @@ enum NotificationStatus {
 // ---------- Existing data (owned by the customers / catalogue team) ----------
 
 model Customer {
-  id                   String           @id
+  id                   String           @id @default(uuid(7)) @db.Uuid
   name                 String
   email                String           @unique
   deliveryCountry      Country          @map("delivery_country")
@@ -86,16 +86,16 @@ model Customer {
 /// customer.discountCoupons[] from the brief, moved to its own table so a coupon
 /// can be locked, reserved by one unpaid order and redeemed exactly once.
 model CustomerCoupon {
-  id                 String           @id @default(uuid(7))
-  customerId         String           @map("customer_id")
+  id                 String           @id @default(uuid(7)) @db.Uuid
+  customerId         String           @map("customer_id") @db.Uuid
   code               String
   expired            Boolean          @default(false)
   discountPercentage Int              @map("discount_percentage")
   category           ProductCategory?
   /// Unpaid order currently holding the coupon (released on expiry).
-  reservedByOrderId  String?          @unique @map("reserved_by_order_id")
+  reservedByOrderId  String?          @unique @map("reserved_by_order_id") @db.Uuid
   /// Paid order that used the coupon (single use).
-  redeemedByOrderId  String?          @unique @map("redeemed_by_order_id")
+  redeemedByOrderId  String?          @unique @map("redeemed_by_order_id") @db.Uuid
   customer           Customer         @relation(fields: [customerId], references: [id])
 
   @@unique([customerId, code])
@@ -120,16 +120,16 @@ model Product {
 // ---------- Orders module ----------
 
 model Order {
-  id               String           @id @default(uuid(7))
+  id               String           @id @default(uuid(7)) @db.Uuid
   /// Human-friendly order number shown to customers.
   number           Int              @unique @default(autoincrement())
-  customerId       String           @map("customer_id")
+  customerId       String           @map("customer_id") @db.Uuid
   /// Snapshots: later customer changes must not alter an existing order.
   customerEmail    String           @map("customer_email")
   deliveryCountry  Country          @map("delivery_country")
   currency         Currency
   vatRateBps       Int              @map("vat_rate_bps")
-  couponId         String?          @map("coupon_id")
+  couponId         String?          @map("coupon_id") @db.Uuid
   couponCode       String?          @map("coupon_code")
   couponPercentage Int?             @map("coupon_percentage")
   subtotalNet      Int              @map("subtotal_net")
@@ -160,8 +160,8 @@ model Order {
 
 /// Price snapshot per line; totals are never recomputed from the catalogue.
 model OrderItem {
-  id           String           @id @default(uuid(7))
-  orderId      String           @map("order_id")
+  id           String           @id @default(uuid(7)) @db.Uuid
+  orderId      String           @map("order_id") @db.Uuid
   productId    String           @map("product_id")
   productName  String           @map("product_name")
   category     ProductCategory?
@@ -181,8 +181,8 @@ model OrderItem {
 // ---------- Payments module ----------
 
 model PaymentAttempt {
-  id             String         @id @default(uuid(7))
-  orderId        String         @map("order_id")
+  id             String         @id @default(uuid(7)) @db.Uuid
+  orderId        String         @map("order_id") @db.Uuid
   outcome        PaymentOutcome
   failureReason  String?        @map("failure_reason")
   idempotencyKey String?        @unique @map("idempotency_key")
@@ -195,8 +195,8 @@ model PaymentAttempt {
 
 /// One full refund per order (partial refunds are out of scope).
 model Refund {
-  id                String       @id @default(uuid(7))
-  orderId           String       @unique @map("order_id")
+  id                String       @id @default(uuid(7)) @db.Uuid
+  orderId           String       @unique @map("order_id") @db.Uuid
   amount            Int
   status            RefundStatus @default(pending)
   providerReference String?      @map("provider_reference")
@@ -213,8 +213,8 @@ model Refund {
 
 /// Delivery log; the unique key makes email jobs idempotent across retries.
 model Notification {
-  id        String             @id @default(uuid(7))
-  orderId   String             @map("order_id")
+  id        String             @id @default(uuid(7)) @db.Uuid
+  orderId   String             @map("order_id") @db.Uuid
   type      NotificationType
   recipient String
   status    NotificationStatus @default(pending)

@@ -1,6 +1,6 @@
 [
   {
-    "id": "cus_gb_alice",
+    "id": "b045a3c2-23fc-2347-1d3a-2f9ae4701edd",
     "name": "Alice Carter",
     "email": "alice@example.com",
     "deliveryCountry": "GB",
@@ -14,7 +14,7 @@
     ]
   },
   {
-    "id": "cus_gb_bob",
+    "id": "290094b9-9f76-11e7-954b-993d6d7d313b",
     "name": "Bob Singh",
     "email": "bob@example.com",
     "deliveryCountry": "GB",
@@ -24,7 +24,7 @@
     "discountCoupons": []
   },
   {
-    "id": "cus_ie_sean",
+    "id": "2c05929d-29f3-747c-5ac5-11d2ddfc2db1",
     "name": "Seán Murphy",
     "email": "sean@example.ie",
     "deliveryCountry": "IE",
@@ -37,7 +37,7 @@
     ]
   },
   {
-    "id": "cus_ie_aoife",
+    "id": "b867a60c-284e-857c-f939-2ffb45b49d62",
     "name": "Aoife Kelly",
     "email": "aoife@example.ie",
     "deliveryCountry": "IE",
