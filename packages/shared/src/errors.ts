@@ -28,7 +28,27 @@ export const ErrorCode = {
   /** 500: unexpected failure; the message never contains internals. */
   INTERNAL_ERROR: 'INTERNAL_ERROR',
 
+  /** 404: no order with the id in the URL. */
   ORDER_NOT_FOUND: 'ORDER_NOT_FOUND',
+
+  // Checkout (quote and create order). 422 = fix the request; 409 = may succeed later.
+  /** 422: no customer with this email. */
+  CUSTOMER_NOT_FOUND: 'CUSTOMER_NOT_FOUND',
+  /** 422: unknown product ids; `details` names the lines. */
+  PRODUCT_NOT_FOUND: 'PRODUCT_NOT_FOUND',
+  /** 422: products with no price in the customer's currency; `details` names the lines. */
+  PRODUCT_NOT_SOLD_IN_CURRENCY: 'PRODUCT_NOT_SOLD_IN_CURRENCY',
+  /** 409: not enough stock and the product cannot be sold out of stock; `details` names the lines. */
+  OUT_OF_STOCK: 'OUT_OF_STOCK',
+  /** 422: the customer has no coupon with this code. */
+  COUPON_NOT_FOUND: 'COUPON_NOT_FOUND',
+  /** 422: the coupon has expired. */
+  COUPON_EXPIRED: 'COUPON_EXPIRED',
+  /** 422: the coupon was used by a paid order (coupons are single-use). */
+  COUPON_ALREADY_USED: 'COUPON_ALREADY_USED',
+  /** 409: an unpaid order holds the coupon; it is released if that order expires. */
+  COUPON_IN_USE: 'COUPON_IN_USE',
+  /** 422: the coupon's category matches no item in the basket. */
   COUPON_NOT_APPLICABLE: 'COUPON_NOT_APPLICABLE',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   createOrderSchema,
   IDEMPOTENCY_KEY_HEADER,
@@ -25,6 +34,7 @@ export class OrdersController {
 
   /** Checkout preview: products, discounts, VAT and total. No side effects. */
   @Post('quote')
+  @HttpCode(200)
   quote(@Body({ schema: createOrderSchema }) input: CreateOrderInput) {
     return this.orders.quote(input);
   }

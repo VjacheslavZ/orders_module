@@ -45,6 +45,7 @@ export class CouponNotApplicableError extends BusinessRuleError {
     super(
       ErrorCode.COUPON_NOT_APPLICABLE,
       `Coupon ${couponCode} does not apply to any item in this order`,
+      [{ path: 'couponCode', message: 'Matches no item in the basket' }],
     );
   }
 }

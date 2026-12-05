@@ -1,30 +1,58 @@
 import { Inject, Injectable, NotImplementedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OrderNotFoundError } from './orders.errors.js';
 import { TransactionHost, Transactional } from '@nestjs-cls/transactional';
-import type {
-  CreateOrderInput,
-  ListOrdersQuery,
-  OrderDetailDto,
-  OrderSummaryDto,
-  Page,
-  QuoteDto,
+import {
+  VAT_RATE_BPS,
+  type CreateOrderInput,
+  type ListOrdersQuery,
+  type OrderDetailDto,
+  type OrderSummaryDto,
+  type Page,
+  type QuoteDto,
 } from '@orders/shared';
 import type { Env } from '../../config/env.js';
 import type {
+  Customer,
+  CustomerCoupon,
   OrderStatus,
   PaymentStatus,
   Prisma,
 } from '../../generated/prisma/client.js';
 import { QueueService } from '../../infrastructure/queue/queue.service.js';
 import type { TxHost } from '../../infrastructure/transactions/tx.js';
-import { CatalogService } from '../catalog/catalog.service.js';
+import { CatalogService, priceIn } from '../catalog/catalog.service.js';
 import { CustomersService } from '../customers/customers.service.js';
+import {
+  CouponAlreadyUsedError,
+  CouponExpiredError,
+  CouponInUseError,
+  CouponNotFoundError,
+  CustomerNotFoundError,
+  OrderNotFoundError,
+  OutOfStockError,
+  ProductNotFoundError,
+  ProductNotSoldInCurrencyError,
+  type LineProblem,
+} from './orders.errors.js';
 import {
   orderDetailInclude,
   toOrderDetail,
   toOrderSummary,
+  toQuote,
 } from './orders.mapper.js';
+import {
+  priceOrder,
+  type PricingLineInput,
+  type PricingResult,
+} from './pricing/pricing.js';
+
+/** A basket checked against the catalogue and the customer's coupon, and priced. */
+export interface PricedBasket {
+  customer: Customer;
+  coupon: CustomerCoupon | null;
+  vatRateBps: number;
+  pricing: PricingResult;
+}
 
 @Injectable()
 export class OrdersService {
@@ -64,16 +92,9 @@ export class OrdersService {
 
   // ---------------------------------------------------------------- commands
 
-  /**
-   * Prices a basket for the customer without side effects (checkout preview).
-   * TODO:
-   *  1. customers.findByEmail -> 404 "customer not found"
-   *  2. catalog.findMany(items) -> every product exists and has a price in customer.orderCurrency
-   *  3. optional coupon: customers.findCoupon, not expired, not reserved/redeemed
-   *  4. priceOrder({ lines, vatRateBps: VAT_RATE_BPS[customer.deliveryCountry], coupon })
-   */
-  async quote(_input: CreateOrderInput): Promise<QuoteDto> {
-    throw new NotImplementedException('OrdersService.quote');
+  /** Checkout preview: prices the basket for the customer. No side effects. */
+  async quote(input: CreateOrderInput): Promise<QuoteDto> {
+    return toQuote(await this.priceBasket(input));
   }
 
   /**
@@ -117,6 +138,95 @@ export class OrdersService {
       take: limit,
     });
     return rows.map((r) => r.id);
+  }
+
+  // ---------------------------------------------------------------- checkout
+
+  /**
+   * The checks and pricing shared by quote() and create(), so the preview and the
+   * order can never disagree. Reads only; create() reserves stock and the coupon
+   * atomically afterwards, because both can change between the two calls.
+   */
+  private async priceBasket(input: CreateOrderInput): Promise<PricedBasket> {
+    const customer = await this.customers.findByEmail(input.email);
+    if (!customer) throw new CustomerNotFoundError(input.email);
+
+    const lines = await this.toPricingLines(input.items, customer);
+    const coupon = input.couponCode
+      ? await this.usableCoupon(customer, input.couponCode)
+      : null;
+    const vatRateBps = VAT_RATE_BPS[customer.deliveryCountry];
+    const pricing = priceOrder({ lines, vatRateBps, coupon });
+    return { customer, coupon, vatRateBps, pricing };
+  }
+
+  /**
+   * Each line must name an existing product with a price in the customer's
+   * currency and enough stock (unless it may be sold out of stock). All failing
+   * lines of the first kind of problem are reported together.
+   */
+  private async toPricingLines(
+    items: CreateOrderInput['items'],
+    customer: Customer,
+  ): Promise<PricingLineInput[]> {
+    const currency = customer.orderCurrency;
+    const products = new Map(
+      (await this.catalog.findMany(items.map((i) => i.productId))).map((p) => [
+        p.id,
+        p,
+      ]),
+    );
+
+    const unknown: LineProblem[] = [];
+    const unpriced: LineProblem[] = [];
+    const outOfStock: LineProblem[] = [];
+    const lines: PricingLineInput[] = [];
+
+    items.forEach(({ productId, quantity }, index) => {
+      const product = products.get(productId);
+      if (!product) {
+        unknown.push({ index, productId, message: 'Unknown product' });
+        return;
+      }
+      const unitPriceNet = priceIn(product, currency);
+      if (unitPriceNet === null) {
+        unpriced.push({ index, productId, message: `Not sold in ${currency}` });
+        return;
+      }
+      if (product.inStock < quantity && !product.allowSellingWhenOutOfStock) {
+        outOfStock.push({
+          index,
+          productId,
+          message: `Only ${Math.max(product.inStock, 0)} in stock`,
+        });
+      }
+      lines.push({
+        productId,
+        productName: product.name,
+        category: product.category,
+        quantity,
+        unitPriceNet,
+      });
+    });
+
+    if (unknown.length) throw new ProductNotFoundError(unknown);
+    if (unpriced.length)
+      throw new ProductNotSoldInCurrencyError(currency, unpriced);
+    if (outOfStock.length) throw new OutOfStockError(outOfStock);
+    return lines;
+  }
+
+  /** The customer's coupon with this code, if it can be used right now. */
+  private async usableCoupon(
+    customer: Customer,
+    code: string,
+  ): Promise<CustomerCoupon> {
+    const coupon = await this.customers.findCoupon(customer.id, code);
+    if (!coupon) throw new CouponNotFoundError(code);
+    if (coupon.expired) throw new CouponExpiredError(coupon.code);
+    if (coupon.redeemedByOrderId) throw new CouponAlreadyUsedError(coupon.code);
+    if (coupon.reservedByOrderId) throw new CouponInUseError(coupon.code);
+    return coupon;
   }
 
   // ------------------------------------------- status transitions (used by payments)

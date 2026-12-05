@@ -30,6 +30,9 @@ describe('toApiError', () => {
       statusCode: 422,
       code: 'COUPON_NOT_APPLICABLE',
       message: 'Coupon TECH15 does not apply to any item in this order',
+      details: [
+        { path: 'couponCode', message: 'Matches no item in the basket' },
+      ],
     });
   });
 

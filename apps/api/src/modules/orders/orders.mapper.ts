@@ -2,8 +2,11 @@ import type {
   OrderDetailDto,
   OrderLineDto,
   OrderSummaryDto,
+  QuoteDto,
 } from '@orders/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
+import type { PricedBasket } from './orders.service.js';
+import type { PricedLine } from './pricing/pricing.js';
 
 export const orderDetailInclude = {
   items: { orderBy: { productName: 'asc' } },
@@ -11,7 +14,9 @@ export const orderDetailInclude = {
 } satisfies Prisma.OrderInclude;
 
 type OrderRow = Prisma.OrderGetPayload<object>;
-type OrderDetailRow = Prisma.OrderGetPayload<{ include: typeof orderDetailInclude }>;
+type OrderDetailRow = Prisma.OrderGetPayload<{
+  include: typeof orderDetailInclude;
+}>;
 
 const formatNumber = (n: number) => `ORD-${String(n).padStart(6, '0')}`;
 
@@ -37,7 +42,10 @@ export function availableActions(
     (order.paymentStatus === 'pending' || order.paymentStatus === 'failed') &&
     order.expiresAt > now;
   if (payable) actions.push('pay');
-  if (order.paymentStatus === 'paid' || order.paymentStatus === 'refund_failed') {
+  if (
+    order.paymentStatus === 'paid' ||
+    order.paymentStatus === 'refund_failed'
+  ) {
     actions.push('refund');
   }
   return actions;
@@ -73,5 +81,37 @@ export function toOrderDetail(order: OrderDetailRow): OrderDetailDto {
       createdAt: a.createdAt.toISOString(),
     })),
     availableActions: availableActions(order),
+  };
+}
+
+const toLine = (line: PricedLine): OrderLineDto => ({
+  productId: line.productId,
+  productName: line.productName,
+  category: line.category,
+  quantity: line.quantity,
+  unitPriceNet: line.unitPriceNet,
+  lineNet: line.lineNet,
+  discount: line.discount,
+  vat: line.vat,
+  lineTotal: line.lineTotal,
+});
+
+/** Lines stay in the order the customer added them. */
+export function toQuote({
+  customer,
+  coupon,
+  vatRateBps,
+  pricing,
+}: PricedBasket): QuoteDto {
+  return {
+    deliveryCountry: customer.deliveryCountry,
+    currency: customer.orderCurrency,
+    vatRateBps,
+    couponCode: coupon?.code ?? null,
+    subtotalNet: pricing.subtotalNet,
+    discountTotal: pricing.discountTotal,
+    vatTotal: pricing.vatTotal,
+    total: pricing.total,
+    lines: pricing.lines.map(toLine),
   };
 }

@@ -29,6 +29,8 @@ NestJS 12 (ESM only): relative imports end in `.js`, use `import.meta.dirname` i
 - No external calls (email, payment provider) inside a database transaction.
 - Money is integer minor units.
 - Errors: throw `AppError` subclasses (`src/common/errors/app-error.ts`), not Nest HTTP exceptions:
-  `NotFoundError` 404, `ConflictError` 409 (conflicts with the current state, retry may differ),
-  `BusinessRuleError` 422 (breaks a rule; retrying will not help). Add the code to `ErrorCode` in
+  `NotFoundError` 404 only for the resource in the URL; `ConflictError` 409 (conflicts with the
+  current state, retry may differ); `BusinessRuleError` 422 (breaks a rule, including unknown
+  customers, products or coupons named in the body; retrying will not help). Errors about basket
+  lines or fields carry `details` with the field path (e.g. `items.1.productId`). Add the code to `ErrorCode` in
   `packages/shared/src/errors.ts`. `ApiExceptionFilter` renders every error as `ApiErrorBody`.

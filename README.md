@@ -149,7 +149,7 @@ The brief leaves these points open; these are the choices made.
 4. **Calculation order.** The discount is applied to the net price, and VAT is calculated on the discounted amount. Rounding is half-up, per line, so lines always add up to the totals.
 5. **Coupon scope.** A coupon with a category discounts only lines in that category. A coupon with `category: null` discounts every line. A coupon that matches no line is rejected.
 6. **Coupon use.** One coupon per order. It must belong to the ordering customer and not be expired. Coupons are **single-use**: reserved when the order is created, released if the order expires, and redeemed on payment.
-7. **Stock.** Reserved when the order is created (unless `allowSellingWhenOutOfStock`) and released when the order expires. Not restocked on refund, because returns are handled outside this module.
+7. **Stock.** Checked in the quote, then reserved when the order is created (unless `allowSellingWhenOutOfStock`) and released when the order expires. Not restocked on refund, because returns are handled outside this module.
 8. **Failed payments.** A failed payment does not cancel the order; the customer can retry until it expires.
 9. **Refunds.** One full refund per paid order, processed asynchronously. If the refund fails, it can be requested again.
 10. **Customer counters.** `completedOrdersCount` increases on payment and `abandonedOrdersCount` on expiry. Refunds do not change them.
@@ -167,7 +167,8 @@ The brief leaves these points open; these are the choices made.
 | Pricing engine + unit tests | ✅ |
 | Stock / coupon reservation, status compare-and-set helpers | ✅ |
 | Web: shop, basket, checkout, orders list, order detail with actions | ✅ (UI wired to the API) |
-| Quote and create order | ⏳ stub (`OrdersService.quote/create`) |
+| Quote (`POST /api/orders/quote`) | ✅ |
+| Create order | ⏳ stub (`OrdersService.create`) |
 | Expire order (job + sweeper wired) | ⏳ stub (`OrdersService.expire`) |
 | Pay, request refund, process refund | ⏳ stub (`PaymentsService`) |
 | Confirmation and refund emails | ⏳ stub (`NotificationsService`) |
