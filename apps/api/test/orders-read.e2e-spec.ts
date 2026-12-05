@@ -80,12 +80,14 @@ describe('order read endpoints', () => {
       expect(second.nextCursor).toBeNull();
     });
 
-    it.each(['?limit=0', '?limit=101', '?email=not-an-email'])(
-      'rejects an invalid query (%s)',
-      async (query) => {
-        await request(t.http).get(`/api/orders${query}`).expect(400);
-      },
-    );
+    it.each([
+      '?limit=0',
+      '?limit=101',
+      '?email=not-an-email',
+      '?cursor=not-a-uuid',
+    ])('rejects an invalid query (%s)', async (query) => {
+      await request(t.http).get(`/api/orders${query}`).expect(400);
+    });
   });
 
   describe('GET /api/orders/:id', () => {
@@ -142,6 +144,19 @@ describe('order read endpoints', () => {
       expect((await getOrder(unpaid.id)).availableActions).toEqual(['pay']);
       expect((await getOrder(overdue.id)).availableActions).toEqual([]);
       expect((await getOrder(paid.id)).availableActions).toEqual(['refund']);
+    });
+
+    it('rejects an id that is not a UUID before it reaches the database', async () => {
+      const res = await request(t.http)
+        .get('/api/orders/not-a-uuid')
+        .expect(400);
+
+      expect(res.body).toEqual({
+        statusCode: 400,
+        code: 'VALIDATION_FAILED',
+        message: 'id: Must be a UUID',
+        details: [{ path: 'id', message: 'Must be a UUID' }],
+      });
     });
 
     it('returns 404 for an unknown order', async () => {

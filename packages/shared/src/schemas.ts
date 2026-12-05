@@ -1,6 +1,17 @@
 import { z } from 'zod';
 import { PaymentOutcome } from './enums.js';
 
+/**
+ * Ids of orders, customers, coupons, etc. are Postgres uuid columns: anything else is
+ * rejected here (400) instead of failing in the database (500). `guid` accepts every
+ * 8-4-4-4-12 hex value, like Postgres; `uuid` would also check the RFC version bits.
+ */
+export const idSchema = z.guid({ error: 'Must be a UUID' });
+
+/** Route params of /orders/:id and /orders/:orderId/... */
+export const orderIdParamsSchema = z.object({ id: idSchema });
+export const orderRouteParamsSchema = z.object({ orderId: idSchema });
+
 /** Email is the customer identifier for this assessment (no auth). */
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
@@ -34,7 +45,8 @@ export type PayOrderInput = z.infer<typeof payOrderSchema>;
 export const listOrdersQuerySchema = z.object({
   email: emailSchema.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  cursor: z.string().optional(),
+  /** Id of the last order of the previous page (`nextCursor`). */
+  cursor: idSchema.optional(),
 });
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 
