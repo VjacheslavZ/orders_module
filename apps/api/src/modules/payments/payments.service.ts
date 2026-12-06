@@ -188,6 +188,38 @@ export class PaymentsService {
     await this.completeRefund(orderId, refund.id, reference);
   }
 
+  /**
+   * Dead-letter handler for refund.process: every retry failed. The order becomes
+   * `refund_failed`, so the customer can request the refund again, the refund is
+   * marked failed, and an alert is logged. Once: if the order is no longer
+   * `refund_pending` (a repeated job, or the refund went through), nothing changes.
+   */
+  async failRefund(orderId: string): Promise<void> {
+    const failed = await this.markRefundFailed(orderId);
+    if (!failed) {
+      this.logger.log(
+        `Refund of order ${orderId} is not pending, not marking it failed`,
+      );
+      return;
+    }
+    const { number } = await this.orders.getDetail(orderId);
+    this.logger.error(
+      `ALERT: refund of ${number} failed for good after ${failed.attempts} ` +
+        `attempt${failed.attempts === 1 ? '' : 's'}: ${failed.failureReason ?? 'no attempt recorded'}. ` +
+        'The customer can request it again.',
+    );
+  }
+
+  @Transactional()
+  private async markRefundFailed(orderId: string) {
+    if (!(await this.orders.markRefundFailed(orderId))) return null;
+    return this.txHost.tx.refund.update({
+      where: { orderId },
+      data: { status: 'failed' },
+      select: { attempts: true, failureReason: true },
+    });
+  }
+
   /** The provider has refunded: record it, once, and email the customer. */
   @Transactional()
   private async completeRefund(

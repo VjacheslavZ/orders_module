@@ -184,7 +184,7 @@ sequenceDiagram
 1. The API runs CAS `paid|refund_failed → refund_pending`, creates the `refunds` row (or resets it after a failed refund) and enqueues `refund.process` in one transaction, then returns 202. Asking again while the refund is pending returns 202 and queues nothing, so a double click or concurrent requests start one refund. A never-paid order is 409 `ORDER_NOT_PAID`; a refunded one is 409 `ORDER_ALREADY_REFUNDED`.
 2. The worker skips the job unless the order is still `refund_pending`, then calls the (simulated) provider outside any transaction. The refund id is the provider's idempotency key, so a retry or a repeated job cannot refund twice.
 3. It then runs CAS `refund_pending → refunded`, marks the refund succeeded with the provider's reference and enqueues `notification.refund-completed`, in one transaction.
-4. If the provider fails, pg-boss retries. Once retries are exhausted the status becomes `refund_failed`, and the customer can request the refund again.
+4. If the provider fails, the reason is saved on the refund and pg-boss retries. Once retries are exhausted, the `refund.process.dlq` handler sets the order to `refund_failed` and the refund to `failed` (CAS from `refund_pending`, so once) and logs an `ALERT`. The customer can then request the refund again, which starts over from step 1.
 
 ## 7. Reliability and failure handling
 
