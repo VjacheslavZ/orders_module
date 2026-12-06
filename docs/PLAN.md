@@ -64,7 +64,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
   - replaying a payment with the same key
   - a payment after `expires_at` returns 409
   - a payment racing the expiry job, where exactly one wins
-- [ ] **4.3** Web: show the pay success and failure results, and a clear message on 409
+- [x] **4.3** Web: show the pay success and failure results, and a clear message on 409
 
 ## Phase 5: Notifications
 
