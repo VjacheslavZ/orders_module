@@ -1,9 +1,4 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  NotImplementedException,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import type { NotificationType } from '../../generated/prisma/client.js';
 import type { TxHost } from '../../infrastructure/transactions/tx.js';
@@ -11,6 +6,7 @@ import { OrdersService } from '../orders/orders.service.js';
 import { EmailSender } from './email/email.sender.js';
 import {
   orderConfirmationEmail,
+  refundCompletedEmail,
   type EmailContent,
   type EmailOrder,
 } from './email/templates.js';
@@ -37,15 +33,13 @@ export class NotificationsService {
     await this.deliver(orderId, 'order_confirmed', orderConfirmationEmail);
   }
 
-  /** notification.refund-completed job; same pattern as sendOrderConfirmation. */
-  async sendRefundCompleted(_orderId: string): Promise<void> {
-    throw new NotImplementedException(
-      'NotificationsService.sendRefundCompleted',
-    );
+  /** notification.refund-completed job: emails the customer once the refund has gone through. */
+  async sendRefundCompleted(orderId: string): Promise<void> {
+    await this.deliver(orderId, 'refund_completed', refundCompletedEmail);
   }
 
   /**
-   * Sends one email of `type` for the order, at most once once it has succeeded.
+   * Sends the order's email of `type`; once it has gone out, never again.
    * Jobs are at-least-once, so:
    *  1. claim the order's `notifications` row (unique on order id + type), and
    *     skip if the email was already sent;
