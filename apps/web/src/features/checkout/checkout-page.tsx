@@ -1,5 +1,6 @@
 import type { CreateOrderInput } from '@orders/shared'
 import { useMutation } from '@tanstack/react-query'
+import { Trash2Icon } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -77,6 +78,17 @@ export function CheckoutPage() {
                 <span className="w-24 text-right text-sm">
                   {formatMoney(l.unitPriceNet * l.quantity, cart.currency)}
                 </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${l.name}`}
+                  title="Remove"
+                  className="text-muted-foreground hover:text-destructive"
+                  onClick={() => cart.remove(l.productId)}
+                >
+                  <Trash2Icon />
+                </Button>
               </div>
             </div>
           ))}
