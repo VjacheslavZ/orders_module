@@ -177,7 +177,7 @@ sequenceDiagram
 - **Primary:** a delayed `order.expire` job is created atomically with the order and runs about 10 minutes later.
 - **Safety net:** the `order.expire-sweep` cron job runs every minute and expires any overdue unpaid order, in case a delayed job was lost or delayed.
 - **Guard:** the payment CAS also checks `expires_at > now()`. A payment that arrives after the deadline is rejected even if the worker is down.
-- **Effects:** expiring releases reserved stock and the coupon, and increments `abandoned_orders_count`. The CAS makes this idempotent.
+- **Effects:** in one transaction (`OrdersService.expire`), a CAS `pending|failed -> expired` (order status `cancelled`) that only matches once `expires_at <= now`; only if it matched, release the reserved stock (products in id order, as when ordering) and the coupon, and increment `abandoned_orders_count`. The CAS makes this idempotent: a repeat, or the job and the sweeper together, release nothing twice.
 
 ### Refund (`POST /api/orders/:id/refund`)
 
