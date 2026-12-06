@@ -123,16 +123,27 @@ When a payment and the expiry job race, exactly one `UPDATE` matches and the oth
 
 ### Create order (`POST /api/orders`)
 
-One transaction:
+One transaction (`OrdersService.create`); any failure rolls back all of it, the job included:
 
-1. Find the customer by email (404 if unknown).
-2. Load the products. Each must have a price in the customer's currency.
-3. Price the order with the pure `priceOrder()` function: discount, then VAT, rounded half-up per line.
-4. Insert the order and its items as price snapshots, with `expires_at = now + 10 min`.
-5. Reserve stock with an atomic conditional decrement:
-   `WHERE in_stock >= qty OR allow_selling_when_out_of_stock`. A miss returns 409.
-6. Reserve the coupon: `WHERE reserved_by_order_id IS NULL AND redeemed_by_order_id IS NULL`. A miss returns 409.
-7. `send('order.expire', { orderId }, { startAfter: 600, singletonKey: orderId })`.
+0. With an `Idempotency-Key`: lock the key (`pg_advisory_xact_lock`, held until commit) and look
+   for an order created with it. If there is one and the request asks for the same order (same
+   email, products, quantities and coupon, compared with what the order stores), return it
+   as it is now, with `Idempotent-Replayed: true`. A different request with the same key is 422
+   `IDEMPOTENCY_KEY_REUSED`. The lock makes a concurrent duplicate wait for the first request
+   and then replay its order; the unique index on `orders.idempotency_key` is the backstop.
+   A key whose attempt failed left nothing behind, so it can be used again.
+1. The same checks and pricing as the quote (`priceBasket`): the customer by email, each product
+   with a price in the customer's currency and enough stock, the coupon, then the pure `priceOrder()`
+   (discount, then VAT, rounded half-up per line). These reject with 422, or 409 for stock and
+   coupons held by unpaid orders.
+2. Reserve stock with an atomic conditional decrement, products in id order so two orders cannot
+   deadlock: `WHERE in_stock >= qty OR allow_selling_when_out_of_stock`. A miss means another order
+   took the stock since step 1: 409 `OUT_OF_STOCK`.
+3. Insert the order and its items as price snapshots, with `expires_at = now + PAYMENT_WINDOW_SECONDS`.
+4. Reserve the coupon: `WHERE reserved_by_order_id IS NULL AND redeemed_by_order_id IS NULL`. A miss
+   returns 409 `COUPON_IN_USE` (or 422 if it was redeemed meanwhile).
+5. `send('order.expire', { orderId }, { startAfter: expiresAt })`. No `singletonKey`: on a standard
+   queue it does not deduplicate, and each order queues its job exactly once, in this transaction.
 
 ### Payment (`POST /api/orders/:id/payments`)
 
@@ -202,7 +213,7 @@ Full schema: [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma)
 
 All money values are integers in minor units.
 
-Ids are UUIDs in native `uuid` columns. New rows get time-ordered UUID v7, which index well. Product ids stay `text`, because they are catalogue codes from the existing data (`prd_oak_desk`). Ids in URLs and cursors are validated as UUIDs (400) before any query runs.
+Ids, product ids included, are UUIDs in native `uuid` columns. New rows get time-ordered UUID v7, which index well. Ids in URLs, cursors and request bodies (`items[].productId`) are validated as UUIDs (400) before any query runs.
 
 ## 9. Why pg-boss instead of Redis + BullMQ
 
@@ -210,7 +221,7 @@ Ids are UUIDs in native `uuid` columns. New rows get time-ordered UUID v7, which
 
 - **No dual-write gap.** There is no "committed but never enqueued" case, so we need no outbox table or relay process.
 - **One stateful component** to back up, monitor and make highly available.
-- **Everything the module needs is built in:** delayed jobs (`startAfter`), cron (`schedule`), retries with backoff, dead-letter queues and `singletonKey` deduplication.
+- **Everything the module needs is built in:** delayed jobs (`startAfter`), cron (`schedule`), retries with backoff, dead-letter queues, and `singletonKey` deduplication on the `singleton`/`stately` queue policies.
 - **Simpler tests:** integration tests need only a Postgres container.
 
 **Trade-offs accepted:**

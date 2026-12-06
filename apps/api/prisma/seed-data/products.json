@@ -1,6 +1,6 @@
 [
   {
-    "id": "prd_oak_desk",
+    "id": "18358c4c-d73b-4a03-0b7c-89e877f07b40",
     "name": "Oak Desk",
     "shortDescription": "Solid oak desk, 140 x 70 cm.",
     "inStock": 5,
@@ -9,7 +9,7 @@
     "priceList": { "gbpMinor": 24999, "eurMinor": 28999 }
   },
   {
-    "id": "prd_office_chair",
+    "id": "ee486082-0547-69ff-ed30-1c17b6fe156a",
     "name": "Ergonomic Office Chair",
     "shortDescription": "Last one in stock: use it to try two orders at once.",
     "inStock": 1,
@@ -18,7 +18,7 @@
     "priceList": { "gbpMinor": 12999, "eurMinor": 14999 }
   },
   {
-    "id": "prd_laptop_14",
+    "id": "4e0227e7-05bc-83dd-b692-a6a3bdc7af30",
     "name": "14\" Laptop",
     "shortDescription": "Out of stock, but can be pre-ordered.",
     "inStock": 0,
@@ -27,7 +27,7 @@
     "priceList": { "gbpMinor": 89900, "eurMinor": 104900 }
   },
   {
-    "id": "prd_monitor_27",
+    "id": "daca6a04-ca90-020b-e7b4-a1fd7e05cf1f",
     "name": "27\" Monitor",
     "shortDescription": "Out of stock and not sold when out of stock.",
     "inStock": 0,
@@ -36,7 +36,7 @@
     "priceList": { "gbpMinor": 22999, "eurMinor": 26999 }
   },
   {
-    "id": "prd_headphones",
+    "id": "d72d88d4-0c8e-ac46-a255-185ae55451ea",
     "name": "Wireless Headphones",
     "shortDescription": "Sold in GBP only (not available to IE customers).",
     "inStock": 40,
@@ -45,7 +45,7 @@
     "priceList": { "gbpMinor": 7999 }
   },
   {
-    "id": "prd_table_lamp",
+    "id": "aebc2d09-8424-5c11-efd2-5da36989011a",
     "name": "Table Lamp",
     "shortDescription": "Sold in EUR only (not available to GB customers).",
     "inStock": 12,
@@ -54,7 +54,7 @@
     "priceList": { "eurMinor": 3999 }
   },
   {
-    "id": "prd_coffee_mug",
+    "id": "b0afb2f0-9730-2f8c-8e03-e5102029c4fe",
     "name": "Coffee Mug",
     "shortDescription": "No category: only whole-order coupons apply.",
     "inStock": 100,

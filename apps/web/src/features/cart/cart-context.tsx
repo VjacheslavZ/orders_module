@@ -14,6 +14,7 @@ interface CartState {
   lines: CartLine[]
   add: (line: Omit<CartLine, 'quantity'>) => void
   setQuantity: (productId: string, quantity: number) => void
+  remove: (productId: string) => void
   clear: () => void
 }
 
@@ -52,6 +53,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
               ? s.lines.filter((l) => l.productId !== productId)
               : s.lines.map((l) => (l.productId === productId ? { ...l, quantity } : l)),
         })),
+      remove: (productId) =>
+        setState((s) => ({ ...s, lines: s.lines.filter((l) => l.productId !== productId) })),
       clear: () => setState((s) => ({ ...s, lines: [] })),
     }),
     [state],

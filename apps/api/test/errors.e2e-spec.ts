@@ -2,6 +2,7 @@ import type { ApiErrorBody } from '@orders/shared';
 import request from 'supertest';
 import { CatalogService } from '../src/modules/catalog/catalog.service.js';
 import { createTestApp, type TestApp } from './support/test-app.js';
+import { PRODUCT } from './support/seed-ids.js';
 
 /** Every error response has the shared ApiErrorBody shape, whatever the cause. */
 describe('error responses', () => {
@@ -38,7 +39,7 @@ describe('error responses', () => {
       .post('/api/orders/quote')
       .send({
         email: 'nope',
-        items: [{ productId: 'prd_oak_desk', quantity: 0 }],
+        items: [{ productId: PRODUCT.oakDesk, quantity: 0 }],
       });
 
     expect(res.status).toBe(400);

@@ -129,7 +129,7 @@ docker-compose.yml        full local stack: postgres, mailpit, setup, api, worke
 
 7. **Reliable emails.** After a successful payment, a confirmation job is queued in the payment transaction. The worker retries failed deliveries with exponential backoff (8 retries, then a dead-letter queue). A `notifications` table, unique on order id + type, prevents duplicate emails on retry. Email failures never affect payment or order status.
 
-8. **Idempotent API.** `POST /orders` and `POST /orders/:id/payments` accept an `Idempotency-Key` header. The web app generates one per checkout or payment attempt, so double clicks and network retries are safe.
+8. **Idempotent API.** `POST /orders` and `POST /orders/:id/payments` accept an `Idempotency-Key` header. The web app generates one per checkout or payment attempt, so double clicks and network retries are safe. A repeat returns the original result with `Idempotent-Replayed: true`; the same key with a different request is rejected (422).
 
 9. **Money and pricing.** All amounts are integers in minor units. Pricing is a pure, unit-tested function (`orders/pricing/pricing.ts`). Orders store price, discount, VAT and total snapshots, so later catalogue or VAT changes never alter existing orders.
 
@@ -149,7 +149,7 @@ The brief leaves these points open; these are the choices made.
 4. **Calculation order.** The discount is applied to the net price, and VAT is calculated on the discounted amount. Rounding is half-up, per line, so lines always add up to the totals.
 5. **Coupon scope.** A coupon with a category discounts only lines in that category. A coupon with `category: null` discounts every line. A coupon that matches no line is rejected.
 6. **Coupon use.** One coupon per order. It must belong to the ordering customer and not be expired. Coupons are **single-use**: reserved when the order is created, released if the order expires, and redeemed on payment.
-7. **Stock.** Reserved when the order is created (unless `allowSellingWhenOutOfStock`) and released when the order expires. Not restocked on refund, because returns are handled outside this module.
+7. **Stock.** Checked in the quote, then reserved when the order is created (unless `allowSellingWhenOutOfStock`) and released when the order expires. Not restocked on refund, because returns are handled outside this module.
 8. **Failed payments.** A failed payment does not cancel the order; the customer can retry until it expires.
 9. **Refunds.** One full refund per paid order, processed asynchronously. If the refund fails, it can be requested again.
 10. **Customer counters.** `completedOrdersCount` increases on payment and `abandonedOrdersCount` on expiry. Refunds do not change them.
@@ -167,7 +167,8 @@ The brief leaves these points open; these are the choices made.
 | Pricing engine + unit tests | ✅ |
 | Stock / coupon reservation, status compare-and-set helpers | ✅ |
 | Web: shop, basket, checkout, orders list, order detail with actions | ✅ (UI wired to the API) |
-| Quote and create order | ⏳ stub (`OrdersService.quote/create`) |
+| Quote (`POST /api/orders/quote`) | ✅ |
+| Create order (`POST /api/orders`, with `Idempotency-Key`) | ✅ |
 | Expire order (job + sweeper wired) | ⏳ stub (`OrdersService.expire`) |
 | Pay, request refund, process refund | ⏳ stub (`PaymentsService`) |
 | Confirmation and refund emails | ⏳ stub (`NotificationsService`) |
@@ -184,12 +185,18 @@ Each stub lists its implementation steps in a `TODO` comment.
   - One Postgres container per run. Migrations and the seed run once into a template database.
   - Each test file gets its own copy of it, so files run in parallel and always start from the seed data.
   - Tests call the real Nest app (`test/support/test-app.ts`) over HTTP; nothing is mocked.
+  - Covered so far: quote pricing and every checkout rejection; placing an order; idempotent replays.
+  - Concurrency (`create-order-concurrency.e2e-spec.ts`):
+    - bursts of orders racing for the last item and for one coupon;
+    - forced interleavings: the test holds a row lock until the request is blocked on it, so the
+      request passes its checks and loses the race at the reservation every time;
+    - a failure after the expiry job is queued leaves no job behind;
+    - orders listing the same products in opposite order never deadlock.
   - Planned coverage, added with each flow:
-    - concurrency: two orders for the last item, the same coupon twice, pay vs. expire;
+    - pay vs. expire;
     - expiry by delayed job and by the sweeper;
     - email failures retried without changing order status, and no duplicate emails;
-    - refund state changes;
-    - idempotent replays.
+    - refund state changes.
 - **End-to-end (planned, Playwright):** one happy path: order → pay → confirmation email in Mailpit → refund.
 
 ## Known limitations

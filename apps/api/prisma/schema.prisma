@@ -104,7 +104,7 @@ model CustomerCoupon {
 
 /// priceList { gbpMinor?, eurMinor? } from the brief is flattened into two columns.
 model Product {
-  id                         String           @id
+  id                         String           @id @default(uuid(7)) @db.Uuid
   name                       String
   shortDescription           String           @map("short_description")
   inStock                    Int              @map("in_stock")
@@ -162,7 +162,7 @@ model Order {
 model OrderItem {
   id           String           @id @default(uuid(7)) @db.Uuid
   orderId      String           @map("order_id") @db.Uuid
-  productId    String           @map("product_id")
+  productId    String           @map("product_id") @db.Uuid
   productName  String           @map("product_name")
   category     ProductCategory?
   quantity     Int

@@ -1,12 +1,22 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import {
   createOrderSchema,
-  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENT_REPLAYED_HEADER,
   listOrdersQuerySchema,
   orderIdParamsSchema,
   type CreateOrderInput,
   type ListOrdersQuery,
 } from '@orders/shared';
+import { IdempotencyKey } from '../../common/idempotency/idempotency-key.decorator.js';
 import { OrdersService } from './orders.service.js';
 
 @Controller('orders')
@@ -25,15 +35,24 @@ export class OrdersController {
 
   /** Checkout preview: products, discounts, VAT and total. No side effects. */
   @Post('quote')
+  @HttpCode(200)
   quote(@Body({ schema: createOrderSchema }) input: CreateOrderInput) {
     return this.orders.quote(input);
   }
 
+  /**
+   * Places the order. Retrying with the same `Idempotency-Key` returns the same
+   * order (marked with `Idempotent-Replayed: true`) instead of placing another.
+   */
   @Post()
-  create(
+  async create(
     @Body({ schema: createOrderSchema }) input: CreateOrderInput,
-    @Headers(IDEMPOTENCY_KEY_HEADER) idempotencyKey?: string,
+    @IdempotencyKey() idempotencyKey: string | undefined,
+    @Res({ passthrough: true })
+    res: { setHeader(name: string, value: string): void },
   ) {
-    return this.orders.create(input, idempotencyKey);
+    const { order, replayed } = await this.orders.create(input, idempotencyKey);
+    if (replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
+    return order;
   }
 }

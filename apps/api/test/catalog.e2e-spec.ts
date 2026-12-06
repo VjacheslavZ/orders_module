@@ -1,6 +1,7 @@
 import type { ProductDto } from '@orders/shared';
 import request from 'supertest';
 import { createTestApp, type TestApp } from './support/test-app.js';
+import { PRODUCT } from './support/seed-ids.js';
 
 describe('GET /api/products', () => {
   let t: TestApp;
@@ -23,8 +24,8 @@ describe('GET /api/products', () => {
     const products = await list();
 
     expect(products.size).toBe(7);
-    expect(products.get('prd_oak_desk')).toEqual({
-      id: 'prd_oak_desk',
+    expect(products.get(PRODUCT.oakDesk)).toEqual({
+      id: PRODUCT.oakDesk,
       name: expect.any(String),
       shortDescription: expect.any(String),
       category: 'furniture',
@@ -36,25 +37,25 @@ describe('GET /api/products', () => {
 
   it('prices in the requested currency; a product without that price is unavailable', async () => {
     const gbp = await list('?currency=GBP');
-    expect(gbp.get('prd_headphones')).toMatchObject({
+    expect(gbp.get(PRODUCT.headphones)).toMatchObject({
       unitPriceNet: 7_999,
       available: true,
     });
-    expect(gbp.get('prd_table_lamp')).toMatchObject({
+    expect(gbp.get(PRODUCT.tableLamp)).toMatchObject({
       unitPriceNet: null,
       available: false,
     });
 
     const eur = await list('?currency=EUR');
-    expect(eur.get('prd_oak_desk')).toMatchObject({
+    expect(eur.get(PRODUCT.oakDesk)).toMatchObject({
       unitPriceNet: 28_999,
       currency: 'EUR',
     });
-    expect(eur.get('prd_headphones')).toMatchObject({
+    expect(eur.get(PRODUCT.headphones)).toMatchObject({
       unitPriceNet: null,
       available: false,
     });
-    expect(eur.get('prd_table_lamp')).toMatchObject({
+    expect(eur.get(PRODUCT.tableLamp)).toMatchObject({
       unitPriceNet: 3_999,
       category: null,
       available: true,
@@ -64,8 +65,8 @@ describe('GET /api/products', () => {
   it('marks out-of-stock products available only when they may be sold out of stock', async () => {
     const products = await list();
 
-    expect(products.get('prd_laptop_14')?.available).toBe(true);
-    expect(products.get('prd_monitor_27')?.available).toBe(false);
+    expect(products.get(PRODUCT.laptop)?.available).toBe(true);
+    expect(products.get(PRODUCT.monitor)?.available).toBe(false);
   });
 
   it('rejects an unsupported currency', async () => {
