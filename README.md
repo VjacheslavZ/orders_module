@@ -171,7 +171,8 @@ The brief leaves these points open; these are the choices made.
 | Create order (`POST /api/orders`, with `Idempotency-Key`) | ✅ |
 | Expire order: cancel, release stock and coupon, count as abandoned | ✅ |
 | Sweeper: one expiry job per overdue order | ✅ |
-| Pay, request refund, process refund | ⏳ stub (`PaymentsService`) |
+| Pay (`POST /api/orders/:id/payments`, with `Idempotency-Key`) | ✅ |
+| Request refund, process refund | ⏳ stub (`PaymentsService`) |
 | Confirmation and refund emails | ⏳ stub (`NotificationsService`) |
 | CI (GitHub Actions): lint, typecheck, tests, build, migration drift check | ✅ [`ci.yml`](.github/workflows/ci.yml) |
 | Integration test harness (Testcontainers, database per test file) | ✅ |
@@ -196,8 +197,10 @@ Each stub lists its implementation steps in a `TODO` comment.
   - Expiry through the real worker (`expiry-worker.e2e-spec.ts`, 2-second payment window): by the
     delayed job, by the sweeper when the job was lost, once however often it runs, and never for a
     paid order.
+  - Payments (`pay-order.e2e-spec.ts`): success and failure effects, failure then success, idempotent
+    replays (also two at once), 409 after `expires_at`, and a payment racing the expiry job in both
+    orders, pausing one side inside its transaction so exactly one wins every time.
   - Planned coverage, added with each flow:
-    - pay vs. expire;
     - email failures retried without changing order status, and no duplicate emails;
     - refund state changes.
 - **End-to-end (planned, Playwright):** one happy path: order → pay → confirmation email in Mailpit → refund.

@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import type { OrderDetailDto } from '@orders/shared'
-import { api } from '@/lib/api'
+import { ErrorCode, type OrderDetailDto, type PaymentOutcome } from '@orders/shared'
+import { api, ApiError } from '@/lib/api'
 import { OrderTotals } from './order-totals'
 import { StatusBadge } from './status-badge'
 
@@ -35,10 +35,35 @@ export function OrderDetailPage() {
   }, [windowClosed, refetch])
 
   const onDone = (o: Awaited<ReturnType<typeof api.order>>) => queryClient.setQueryData(['order', id], o)
+
+  // One idempotency key per payment attempt: a double click, or a retry after the
+  // response was lost, reuses it, so the server replays the attempt instead of
+  // recording a second one. Once the server has answered, the next click is a new attempt.
+  const attempt = useRef<{ outcome: PaymentOutcome; key: string } | null>(null)
   const pay = useMutation({
-    mutationFn: (outcome: 'success' | 'failure') => api.pay(id, { outcome }, crypto.randomUUID()),
-    onSuccess: onDone,
-    onError: (e) => toast.error(e.message),
+    mutationFn: (outcome: PaymentOutcome) => {
+      if (attempt.current?.outcome !== outcome) attempt.current = { outcome, key: crypto.randomUUID() }
+      return api.pay(id, { outcome }, attempt.current.key)
+    },
+    onSuccess: (o) => {
+      onDone(o)
+      if (o.paymentStatus === 'paid') {
+        toast.success('Payment received: your order is confirmed')
+      } else {
+        toast.error('Payment declined', {
+          description: 'Nothing was charged. You can try again before the payment window closes.',
+        })
+      }
+    },
+    onError: (e) => {
+      toast.error(...payErrorMessage(e))
+      // The order changed under us (paid elsewhere, or expired): show its real state.
+      if (e instanceof ApiError && e.status === 409) void refetch()
+    },
+    onSettled: (_data, error) => {
+      // Keep the key only when the request may not have reached the server.
+      if (!error || error instanceof ApiError) attempt.current = null
+    },
   })
   const refund = useMutation({
     mutationFn: () => api.refund(id),
@@ -115,6 +140,24 @@ export function OrderDetailPage() {
       </Card>
     </div>
   )
+}
+
+/** A toast title and description for a payment the server did not accept. */
+function payErrorMessage(e: Error): [string, { description: string }?] {
+  if (!(e instanceof ApiError)) {
+    return ['Could not reach the server', { description: 'Check your connection and press Pay again.' }]
+  }
+  switch (e.code) {
+    case ErrorCode.ORDER_EXPIRED:
+      return [
+        'Too late to pay',
+        { description: 'The payment window has closed, so the order is cancelled. Nothing was charged.' },
+      ]
+    case ErrorCode.ORDER_ALREADY_PAID:
+      return ['This order is already paid', { description: 'No second payment was taken.' }]
+    default:
+      return [e.message]
+  }
 }
 
 const isUnpaid = (order: OrderDetailDto) => order.paymentStatus === 'pending' || order.paymentStatus === 'failed'

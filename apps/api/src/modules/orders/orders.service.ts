@@ -416,6 +416,19 @@ export class OrdersService {
 
   // ------------------------------------------- status transitions (used by payments)
 
+  /** What a payment needs to know about an order; null if there is none. */
+  async findPaymentState(orderId: string) {
+    return this.txHost.tx.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        customerId: true,
+        paymentStatus: true,
+        expiresAt: true,
+      },
+    });
+  }
+
   /** Successful payment. Fails (false) if the order is not payable any more. */
   markPaid(orderId: string): Promise<boolean> {
     return this.transition(
