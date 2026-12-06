@@ -74,7 +74,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
   - send the email outside any transaction, then mark it sent;
   - throw on failure so the job is retried.
 - [x] **5.3** `NotificationsService.sendRefundCompleted`, built the same way
-- [ ] **5.4** Dead-letter handler: mark the notification failed and log an alert
+- [x] **5.4** Dead-letter handler: mark the notification failed and log an alert
 - [ ] **5.5** Tests:
   - with `EMAIL_FAILURE_RATE=1`, the job retries and the order status does not change;
   - processing the job twice sends one email;

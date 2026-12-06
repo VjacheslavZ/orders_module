@@ -192,7 +192,7 @@ sequenceDiagram
 |---|---|---|
 | API crashes mid-request | Transaction rolls back | Nothing is half-written; the client retries with the same `Idempotency-Key` |
 | Worker crashes mid-job | Job stays `active` until its lease expires | pg-boss retries it. Handlers are idempotent (CAS updates, `notifications` unique on order id + type) |
-| Email provider down | Payment unaffected | Retries with exponential backoff, capped at 10 min between attempts. After 8 retries the job goes to `notification.order-confirmed.dlq` and an alert fires |
+| Email provider down | Payment unaffected | Retries with exponential backoff, capped at 10 min between attempts. After 8 retries the job goes to `notification.order-confirmed.dlq`, whose handler marks the notification `failed` and logs an `ALERT` error, once per email |
 | Worker crashes after sending an email, before marking it sent | The retry sends it again | Accepted: an email provider cannot join our transaction. Each job first claims the `notifications` row and skips if it is already `sent`, so repeats and retries after success send nothing |
 | Delayed expiry job missing | Order stays pending | Cron sweeper expires it within one minute; the payment CAS rejects late payments |
 | Concurrent orders for the last item | Both try to decrement stock | Conditional `UPDATE`; one succeeds, the other gets 409 |

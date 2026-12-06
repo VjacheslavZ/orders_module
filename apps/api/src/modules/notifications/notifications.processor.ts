@@ -19,5 +19,12 @@ export class NotificationsProcessor implements OnApplicationBootstrap {
     await this.queue.work(Queues.notifyRefundCompleted, (job) =>
       this.notifications.sendRefundCompleted(job.data.orderId),
     );
+    // Retries exhausted: give up on the email and raise an alert.
+    await this.queue.workDeadLetter(Queues.notifyOrderConfirmed, (job) =>
+      this.notifications.markFailed(job.data.orderId, 'order_confirmed'),
+    );
+    await this.queue.workDeadLetter(Queues.notifyRefundCompleted, (job) =>
+      this.notifications.markFailed(job.data.orderId, 'refund_completed'),
+    );
   }
 }

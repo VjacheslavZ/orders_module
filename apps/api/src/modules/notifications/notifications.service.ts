@@ -39,13 +39,54 @@ export class NotificationsService {
   }
 
   /**
+   * Dead-letter handler: every retry of the email failed. Marks the notification
+   * failed and logs an alert, once: a repeated job, or an email that was sent
+   * after all, changes nothing.
+   */
+  async markFailed(orderId: string, type: NotificationType): Promise<void> {
+    const db = this.txHost.tx;
+    const where = { orderId_type: { orderId, type } };
+    const order = await this.orders.getDetail(orderId);
+
+    const { count } = await db.notification.updateMany({
+      where: { orderId, type, status: 'pending' },
+      data: { status: 'failed' },
+    });
+    if (count === 0) {
+      // No row means no attempt got as far as claiming one.
+      const created = await db.notification.createMany({
+        data: {
+          orderId,
+          type,
+          recipient: order.customerEmail,
+          status: 'failed',
+        },
+        skipDuplicates: true,
+      });
+      if (created.count === 0) {
+        const { status } = await db.notification.findUniqueOrThrow({ where });
+        this.logger.log(
+          `${type} email for ${order.number} is already ${status}, not marking it failed`,
+        );
+        return;
+      }
+    }
+
+    const failed = await db.notification.findUniqueOrThrow({ where });
+    this.logger.error(
+      `ALERT: ${type} email for ${order.number} to ${failed.recipient} failed for good ` +
+        `after ${failed.attempts} attempt${failed.attempts === 1 ? '' : 's'}: ${failed.lastError ?? 'no attempt recorded'}`,
+    );
+  }
+
+  /**
    * Sends the order's email of `type`; once it has gone out, never again.
    * Jobs are at-least-once, so:
    *  1. claim the order's `notifications` row (unique on order id + type), and
    *     skip if the email was already sent;
    *  2. send the email outside any transaction;
    *  3. mark the row sent. On failure, record the error and rethrow so pg-boss
-   *     retries the job; the row stays `pending` until the dead-letter handler.
+   *     retries the job; the row stays `pending` until `markFailed`.
    *
    * A crash between 2 and 3 sends the email again on the retry: no email
    * provider can take part in our transaction, so delivery is at-least-once.
@@ -92,7 +133,8 @@ export class NotificationsService {
     const db = this.txHost.tx;
     const { count } = await db.notification.updateMany({
       where: { orderId, type, status: { not: 'sent' } },
-      data: { attempts: { increment: 1 }, recipient },
+      // Back to pending in case a failed email is being tried again.
+      data: { attempts: { increment: 1 }, recipient, status: 'pending' },
     });
     if (count > 0) return true;
 
