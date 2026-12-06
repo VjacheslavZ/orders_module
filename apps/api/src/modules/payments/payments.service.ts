@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotImplementedException } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { TransactionHost, Transactional } from '@nestjs-cls/transactional';
 import {
   Queues,
@@ -17,6 +17,7 @@ import {
   OrderNotPaidError,
   PaymentIdempotencyKeyReusedError,
 } from './payments.errors.js';
+import { RefundProvider } from './refund.provider.js';
 
 /** First half of the two-int advisory lock keys taken on payment idempotency keys. */
 const PAYMENT_KEY_LOCK_SPACE = 1002;
@@ -30,11 +31,14 @@ const DECLINED = 'Declined by the payment provider (simulated)';
  */
 @Injectable()
 export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
   constructor(
     @Inject(TransactionHost) private readonly txHost: TxHost,
     private readonly orders: OrdersService,
     private readonly customers: CustomersService,
     private readonly queue: QueueService,
+    private readonly refundProvider: RefundProvider,
   ) {}
 
   /**
@@ -134,17 +138,76 @@ export class PaymentsService {
   }
 
   /**
-   * refund.process job (at-least-once, must be idempotent):
-   * TODO:
-   *  1. skip if refund already succeeded
-   *  2. call simulated provider (REFUND_FAILURE_RATE) OUTSIDE any transaction
-   *  3. in a transaction: refund succeeded + orders.markRefunded
-   *     + queue.send(Queues.notifyRefundCompleted, { orderId })
-   *  4. on provider error: rethrow so pg-boss retries; after the last retry
-   *     mark refund failed + orders.markRefundFailed (customer can request again)
+   * refund.process job (at-least-once):
+   *  1. skip unless the order is still `refund_pending` (a repeated job, or a
+   *     refund that already went through);
+   *  2. count the attempt and call the provider outside any transaction, keyed by
+   *     the refund id so a retry or a repeated job cannot refund twice;
+   *  3. in one transaction: mark the order refunded (compare-and-set), the refund
+   *     succeeded, and queue the refund email.
+   * A provider error is recorded on the refund and rethrown, so pg-boss retries;
+   * the order stays `refund_pending` until the dead-letter handler gives up.
    */
-  async processRefund(_orderId: string): Promise<void> {
-    throw new NotImplementedException('PaymentsService.processRefund');
+  async processRefund(orderId: string): Promise<void> {
+    const db = this.txHost.tx;
+    const refund = await db.refund.findUnique({
+      where: { orderId },
+      include: { order: { select: { paymentStatus: true, currency: true } } },
+    });
+    if (refund?.order.paymentStatus !== 'refund_pending') {
+      this.logger.log(
+        `Refund of order ${orderId} is not pending (${refund?.order.paymentStatus ?? 'no refund'}), skipping`,
+      );
+      return;
+    }
+
+    await db.refund.update({
+      where: { id: refund.id },
+      data: { attempts: { increment: 1 } },
+    });
+    let reference: string;
+    try {
+      ({ reference } = await this.refundProvider.refund({
+        idempotencyKey: refund.id,
+        amount: refund.amount,
+        currency: refund.order.currency,
+      }));
+    } catch (error) {
+      await db.refund.update({
+        where: { id: refund.id },
+        data: {
+          failureReason: (error instanceof Error
+            ? error.message
+            : String(error)
+          ).slice(0, 1_000),
+        },
+      });
+      throw error;
+    }
+
+    await this.completeRefund(orderId, refund.id, reference);
+  }
+
+  /** The provider has refunded: record it, once, and email the customer. */
+  @Transactional()
+  private async completeRefund(
+    orderId: string,
+    refundId: string,
+    providerReference: string,
+  ): Promise<void> {
+    // Compare-and-set: of two jobs that both got here, one records the refund.
+    if (!(await this.orders.markRefunded(orderId))) return;
+    await this.txHost.tx.refund.update({
+      where: { id: refundId },
+      data: {
+        status: 'succeeded',
+        providerReference,
+        completedAt: new Date(),
+        failureReason: null,
+      },
+    });
+    // Committed with the refund: the email is sent if and only if it is recorded.
+    await this.queue.send(Queues.notifyRefundCompleted, { orderId });
   }
 
   /**

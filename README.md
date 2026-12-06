@@ -173,7 +173,7 @@ The brief leaves these points open; these are the choices made.
 | Sweeper: one expiry job per overdue order | ✅ |
 | Pay (`POST /api/orders/:id/payments`, with `Idempotency-Key`) | ✅ |
 | Request refund (`POST /api/orders/:id/refund`, 202) | ✅ |
-| Process refund | ⏳ stub (`PaymentsService`) |
+| Process refund: simulated provider, then refunded and emailed | ✅ |
 | Confirmation and refund emails: sent once, retried, dead-lettered with an alert | ✅ |
 | CI (GitHub Actions): lint, typecheck, tests, build, migration drift check | ✅ [`ci.yml`](.github/workflows/ci.yml) |
 | Integration test harness (Testcontainers, database per test file) | ✅ |
