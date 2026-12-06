@@ -31,6 +31,12 @@ export const ErrorCode = {
   /** 404: no order with the id in the URL. */
   ORDER_NOT_FOUND: 'ORDER_NOT_FOUND',
 
+  // Payment. 409: the order's state does not allow it.
+  /** 409: the order is already paid (or refunded). */
+  ORDER_ALREADY_PAID: 'ORDER_ALREADY_PAID',
+  /** 409: the payment window has closed; the order is (or is about to be) cancelled. */
+  ORDER_EXPIRED: 'ORDER_EXPIRED',
+
   // Checkout (quote and create order). 422 = fix the request; 409 = may succeed later.
   /** 422: no customer with this email. */
   CUSTOMER_NOT_FOUND: 'CUSTOMER_NOT_FOUND',
@@ -51,7 +57,7 @@ export const ErrorCode = {
   /** 422: the coupon's category matches no item in the basket. */
   COUPON_NOT_APPLICABLE: 'COUPON_NOT_APPLICABLE',
 
-  /** 422: the Idempotency-Key was already used for a different request. */
+  /** 422: the Idempotency-Key was already used for a different request (order or payment). */
   IDEMPOTENCY_KEY_REUSED: 'IDEMPOTENCY_KEY_REUSED',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

@@ -171,7 +171,8 @@ The brief leaves these points open; these are the choices made.
 | Create order (`POST /api/orders`, with `Idempotency-Key`) | ✅ |
 | Expire order: cancel, release stock and coupon, count as abandoned | ✅ |
 | Sweeper: one expiry job per overdue order | ✅ |
-| Pay, request refund, process refund | ⏳ stub (`PaymentsService`) |
+| Pay (`POST /api/orders/:id/payments`, with `Idempotency-Key`) | ✅ |
+| Request refund, process refund | ⏳ stub (`PaymentsService`) |
 | Confirmation and refund emails | ⏳ stub (`NotificationsService`) |
 | CI (GitHub Actions): lint, typecheck, tests, build, migration drift check | ✅ [`ci.yml`](.github/workflows/ci.yml) |
 | Integration test harness (Testcontainers, database per test file) | ✅ |
