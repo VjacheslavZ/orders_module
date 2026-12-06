@@ -23,3 +23,6 @@ apps/api/src/generated/
 .vscode/*
 !.vscode/extensions.json
 *.log
+
+# Playwright MCP snapshots
+.playwright-mcp/

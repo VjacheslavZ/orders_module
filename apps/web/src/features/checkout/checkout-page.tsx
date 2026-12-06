@@ -1,6 +1,6 @@
 import type { CreateOrderInput } from '@orders/shared'
 import { useMutation } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -17,8 +17,14 @@ export function CheckoutPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [couponCode, setCouponCode] = useState('')
-  // One key per checkout attempt: a double click or network retry cannot create two orders.
-  const [idempotencyKey] = useState(() => crypto.randomUUID())
+  // One idempotency key per distinct order: a double click, a network retry or reviewing the
+  // same basket again reuses it, so they cannot create two orders. A changed basket gets a new key.
+  const keyed = useRef<{ input: string; key: string } | null>(null)
+  const idempotencyKeyFor = (order: CreateOrderInput) => {
+    const json = JSON.stringify(order)
+    if (keyed.current?.input !== json) keyed.current = { input: json, key: crypto.randomUUID() }
+    return keyed.current.key
+  }
 
   const input = (): CreateOrderInput => ({
     email,
@@ -28,7 +34,7 @@ export function CheckoutPage() {
 
   const quote = useMutation({ mutationFn: api.quote, onError: (e) => toast.error(e.message) })
   const create = useMutation({
-    mutationFn: () => api.createOrder(input(), idempotencyKey),
+    mutationFn: (order: CreateOrderInput) => api.createOrder(order, idempotencyKeyFor(order)),
     onSuccess: (order) => {
       cart.clear()
       navigate(`/orders/${order.id}`)
@@ -37,6 +43,13 @@ export function CheckoutPage() {
   })
 
   if (cart.lines.length === 0) return <p>Your basket is empty.</p>
+
+  // The summary is shown, and the order placed, only for exactly what was reviewed: any edit to
+  // the basket, email or coupon hides it until the customer reviews again.
+  const reviewed =
+    quote.data && quote.variables && JSON.stringify(quote.variables) === JSON.stringify(input())
+      ? { quote: quote.data, input: quote.variables }
+      : null
 
   const onReview = (e: FormEvent) => {
     e.preventDefault()
@@ -83,14 +96,14 @@ export function CheckoutPage() {
         </CardContent>
       </Card>
 
-      {quote.data && (
+      {reviewed && (
         <Card>
           <CardHeader>
             <CardTitle>Order summary</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <OrderTotals order={quote.data} />
-            <Button className="w-full" disabled={create.isPending} onClick={() => create.mutate()}>
+            <OrderTotals order={reviewed.quote} />
+            <Button className="w-full" disabled={create.isPending} onClick={() => create.mutate(reviewed.input)}>
               Place order
             </Button>
           </CardContent>
