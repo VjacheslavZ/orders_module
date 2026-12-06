@@ -104,6 +104,9 @@ importers:
       supertest:
         specifier: ^7.3.2
         version: 7.3.2(supports-color@11.0.0)
+      testcontainers:
+        specifier: ^12.2.2
+        version: 12.2.2(bare-buffer@3.7.4)(supports-color@11.0.0)
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -6901,13 +6904,13 @@ snapshots:
 
   '@types/docker-modem@3.0.6':
     dependencies:
-      '@types/node': 24.19.4
+      '@types/node': 26.6.11
       '@types/ssh2': 1.15.6
 
   '@types/dockerode@4.0.2':
     dependencies:
       '@types/docker-modem': 3.0.6
-      '@types/node': 24.19.4
+      '@types/node': 26.6.11
       '@types/ssh2': 1.15.6
 
   '@types/estree@1.0.11': {}
@@ -8770,7 +8773,7 @@ snapshots:
       '@protobufjs/path': 1.1.2
       '@protobufjs/pool': 1.1.0
       '@protobufjs/utf8': 1.1.2
-      '@types/node': 24.19.4
+      '@types/node': 26.6.11
       long: 5.3.2
 
   proxy-addr@2.0.8:

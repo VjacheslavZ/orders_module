@@ -90,6 +90,9 @@ export class NotificationsService {
    *
    * A crash between 2 and 3 sends the email again on the retry: no email
    * provider can take part in our transaction, so delivery is at-least-once.
+   * The claim stops repeats after a send, not two jobs for the same email
+   * running at the same moment: producers queue one job per email (the payment
+   * is recorded once), and pg-boss runs a job again only after it has stopped.
    */
   private async deliver(
     orderId: string,
@@ -138,8 +141,8 @@ export class NotificationsService {
     });
     if (count > 0) return true;
 
-    // No row yet, or already sent. A conflict means the row exists, so it was
-    // sent (or a concurrent delivery has just created it): either way, skip.
+    // No row yet, or already sent: a conflict means the row exists, and the
+    // update above did not match it, so it was sent. Skip.
     const created = await db.notification.createMany({
       data: { orderId, type, recipient, attempts: 1 },
       skipDuplicates: true,
