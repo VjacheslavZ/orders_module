@@ -9,7 +9,13 @@ import { ConfigService } from '@nestjs/config';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import type { JobPayloads, QueueName } from '@orders/shared';
 import { ClsService } from 'nestjs-cls';
-import { fromPrisma, PgBoss, type Job, type SendOptions } from 'pg-boss';
+import {
+  fromPrisma,
+  PgBoss,
+  type Job,
+  type SendOptions,
+  type UpdateOptions,
+} from 'pg-boss';
 import type { Env } from '../../config/env.js';
 import type { TxHost } from '../transactions/tx.js';
 import { QUEUE_DEFINITIONS, SCHEDULES } from './queue.definitions.js';
@@ -79,6 +85,26 @@ export class QueueService implements OnModuleInit, OnApplicationShutdown {
       ? fromPrisma(this.txHost.tx)
       : undefined;
     return this.boss.send(queue, data, { ...options, ...(db && { db }) });
+  }
+
+  /**
+   * Updates the queued (created or retry) job with this `singletonKey`, or sends
+   * one if there is none: at most one queued job per key, on any queue policy.
+   * Joins the active transaction like `send()`.
+   */
+  async upsert<Q extends QueueName>(
+    queue: Q,
+    data: JobPayloads[Q],
+    options: UpdateOptions & { singletonKey: string },
+  ): Promise<{ inserted: boolean }> {
+    const db = this.txHost.isTransactionActive()
+      ? fromPrisma(this.txHost.tx)
+      : undefined;
+    const { inserted } = await this.boss.upsert(queue, data, {
+      ...options,
+      ...(db && { db }),
+    });
+    return { inserted: inserted > 0 };
   }
 
   /**

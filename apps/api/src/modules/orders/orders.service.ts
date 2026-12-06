@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotImplementedException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TransactionHost, Transactional } from '@nestjs-cls/transactional';
 import {
@@ -185,27 +185,74 @@ export class OrdersService {
       throw new CouponInUseError(coupon.code);
     }
 
+    // Keyed by order, so the sweeper can find this job instead of adding another.
     await this.queue.send(
       Queues.orderExpire,
       { orderId: order.id },
-      { startAfter: expiresAt },
+      { startAfter: expiresAt, singletonKey: order.id },
     );
 
     return { order: await this.getDetail(order.id), replayed: false };
   }
 
   /**
-   * Called by the order.expire job and the sweeper. Idempotent.
-   * TODO:
-   *  1. transition(orderId, ['pending', 'failed'] -> 'expired' / 'cancelled', expiresAt <= now)
-   *  2. if it changed: release stock per item, customers.releaseCoupon, customers.incrementAbandoned
+   * Expires an unpaid order whose payment window has passed: cancels it, releases
+   * its stock and coupon, and counts it as abandoned for the customer. Called by
+   * the order.expire job and the sweeper.
+   *
+   * Returns false, changing nothing, if the order is paid, already expired or not
+   * yet due. The status change is a compare-and-set, so a repeat (at-least-once
+   * jobs, job and sweeper together) releases nothing twice, and a payment racing
+   * it cannot both succeed: payment requires `expiresAt > now`, expiry `<= now`.
    */
   @Transactional()
-  async expire(_orderId: string): Promise<boolean> {
-    throw new NotImplementedException('OrdersService.expire');
+  async expire(orderId: string): Promise<boolean> {
+    const now = new Date();
+    const expired = await this.transition(
+      orderId,
+      ['pending', 'failed'],
+      { paymentStatus: 'expired', status: 'cancelled', cancelledAt: now },
+      { expiresAt: { lte: now } },
+    );
+    if (!expired) return false;
+
+    const order = await this.txHost.tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: { items: true },
+    });
+    // Same product order as create(), so the two cannot deadlock.
+    const items = [...order.items].sort((a, b) =>
+      a.productId.localeCompare(b.productId),
+    );
+    for (const item of items) {
+      await this.catalog.releaseStock(item.productId, item.quantity);
+    }
+    await this.customers.releaseCoupon(order.id);
+    await this.customers.incrementAbandoned(order.customerId);
+    return true;
   }
 
-  /** Returns ids of unpaid orders past their deadline (sweeper safety net). */
+  /**
+   * Sweeper safety net: makes sure every overdue unpaid order has an
+   * `order.expire` job due now. An order whose job is still queued (late, or
+   * waiting to retry) has it moved to now; one whose job is gone (lost, or failed
+   * for good) gets a new one. Never more than one queued job per order, however
+   * often this runs. Returns the orders that needed a new job.
+   */
+  async queueOverdueExpiries(): Promise<string[]> {
+    const requeued: string[] = [];
+    for (const orderId of await this.findOverdueIds()) {
+      const { inserted } = await this.queue.upsert(
+        Queues.orderExpire,
+        { orderId },
+        { singletonKey: orderId, startAfter: new Date() },
+      );
+      if (inserted) requeued.push(orderId);
+    }
+    return requeued;
+  }
+
+  /** Returns ids of unpaid orders past their deadline, oldest deadline first. */
   async findOverdueIds(limit = 100): Promise<string[]> {
     const rows = await this.txHost.tx.order.findMany({
       where: {

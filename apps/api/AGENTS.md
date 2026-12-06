@@ -15,7 +15,10 @@ NestJS 12 (ESM only): relative imports end in `.js`, use `import.meta.dirname` i
 - Unit: `*.spec.ts` next to the code (`pnpm test`), for pure logic such as pricing.
 - Integration: `test/**/*.e2e-spec.ts` (`pnpm test:e2e`, needs Docker). Each file gets its own copy of
   the migrated and seeded database (`test/setup-database.ts`); start the real app with
-  `createTestApp()` from `test/support/test-app.ts` and call it with supertest.
+  `createTestApp()` from `test/support/test-app.ts` and call it with supertest. For jobs, start the
+  real worker with `startTestWorker()` (`test/support/test-worker.ts`). To change the environment for
+  one file (e.g. a short `PAYMENT_WINDOW_SECONDS`), set it, then import those helpers dynamically:
+  configuration is read when the app modules load (see `test/expiry-worker.e2e-spec.ts`).
 
 ## Rules
 

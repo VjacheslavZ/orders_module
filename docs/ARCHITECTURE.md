@@ -142,8 +142,8 @@ One transaction (`OrdersService.create`); any failure rolls back all of it, the 
 3. Insert the order and its items as price snapshots, with `expires_at = now + PAYMENT_WINDOW_SECONDS`.
 4. Reserve the coupon: `WHERE reserved_by_order_id IS NULL AND redeemed_by_order_id IS NULL`. A miss
    returns 409 `COUPON_IN_USE` (or 422 if it was redeemed meanwhile).
-5. `send('order.expire', { orderId }, { startAfter: expiresAt })`. No `singletonKey`: on a standard
-   queue it does not deduplicate, and each order queues its job exactly once, in this transaction.
+5. `send('order.expire', { orderId }, { startAfter: expiresAt, singletonKey: orderId })`. The key
+   does not deduplicate on a standard queue; it lets the sweeper find this job (see Expiry).
 
 ### Payment (`POST /api/orders/:id/payments`)
 
@@ -175,9 +175,9 @@ sequenceDiagram
 ### Expiry (no dependency on the browser)
 
 - **Primary:** a delayed `order.expire` job is created atomically with the order and runs about 10 minutes later.
-- **Safety net:** the `order.expire-sweep` cron job runs every minute and expires any overdue unpaid order, in case a delayed job was lost or delayed.
+- **Safety net:** the `order.expire-sweep` cron job runs every minute. It expires nothing itself: for each overdue unpaid order it `upsert`s the `order.expire` job keyed by the order id. A job still queued (late, or waiting to retry) is moved to run now; a lost or finally failed one is replaced. So every order expires in its own job with its own retries, one failing order cannot hold up the rest, and an order never has more than one queued job however often the sweeper runs.
 - **Guard:** the payment CAS also checks `expires_at > now()`. A payment that arrives after the deadline is rejected even if the worker is down.
-- **Effects:** expiring releases reserved stock and the coupon, and increments `abandoned_orders_count`. The CAS makes this idempotent.
+- **Effects:** in one transaction (`OrdersService.expire`), a CAS `pending|failed -> expired` (order status `cancelled`) that only matches once `expires_at <= now`; only if it matched, release the reserved stock (products in id order, as when ordering) and the coupon, and increment `abandoned_orders_count`. The CAS makes this idempotent: a repeat, or the job and the sweeper together, release nothing twice.
 
 ### Refund (`POST /api/orders/:id/refund`)
 
