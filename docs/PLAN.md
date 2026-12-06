@@ -85,7 +85,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 - [x] **6.1** `PaymentsService.requestRefund`: if the order is paid or the last refund failed, set `refund_pending`, create or update the refund row, queue `refund.process`, and return 202
 - [x] **6.2** `PaymentsService.processRefund`: call the simulated provider outside any transaction, then mark the order refunded and queue the refund email
 - [x] **6.3** Refund dead-letter handler: mark it `refund_failed` so the customer can ask again
-- [ ] **6.4** Tests: the full refund flow, a refund of an unpaid order returns 409, and requesting the refund again after a failure
+- [x] **6.4** Tests: the full refund flow, a refund of an unpaid order returns 409, and requesting the refund again after a failure
 - [ ] **6.5** Web: the refund button, then the pending state, then refunded or failed
 
 ## Phase 7: Frontend polish
