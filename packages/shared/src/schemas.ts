@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { PaymentOutcome } from './enums.js';
 
 /**
- * Ids of orders, customers, coupons, etc. are Postgres uuid columns: anything else is
+ * Ids of orders, products, customers, coupons, etc. are Postgres uuid columns: anything else is
  * rejected here (400) instead of failing in the database (500). `guid` accepts every
  * 8-4-4-4-12 hex value, like Postgres; `uuid` would also check the RFC version bits.
  */
@@ -16,7 +16,7 @@ export const orderRouteParamsSchema = z.object({ orderId: idSchema });
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
 export const orderLineInputSchema = z.object({
-  productId: z.string().min(1),
+  productId: idSchema,
   quantity: z.int().min(1).max(100),
 });
 

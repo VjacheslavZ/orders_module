@@ -2,6 +2,7 @@ import type { ApiErrorBody, CreateOrderInput, QuoteDto } from '@orders/shared';
 import request from 'supertest';
 import { insertOrder } from './support/fixtures.js';
 import { createTestApp, type TestApp } from './support/test-app.js';
+import { PRODUCT, UNKNOWN_PRODUCT } from './support/seed-ids.js';
 
 describe('POST /api/orders/quote', () => {
   let t: TestApp;
@@ -22,8 +23,8 @@ describe('POST /api/orders/quote', () => {
       const res = await quote({
         email: 'Alice@Example.com',
         items: [
-          { productId: 'prd_oak_desk', quantity: 1 },
-          { productId: 'prd_coffee_mug', quantity: 2 },
+          { productId: PRODUCT.oakDesk, quantity: 1 },
+          { productId: PRODUCT.coffeeMug, quantity: 2 },
         ],
         couponCode: 'furniture20',
       }).expect(200);
@@ -39,7 +40,7 @@ describe('POST /api/orders/quote', () => {
         total: 26_157,
         lines: [
           {
-            productId: 'prd_oak_desk',
+            productId: PRODUCT.oakDesk,
             productName: expect.any(String),
             category: 'furniture',
             quantity: 1,
@@ -50,7 +51,7 @@ describe('POST /api/orders/quote', () => {
             lineTotal: 23_999,
           },
           {
-            productId: 'prd_coffee_mug',
+            productId: PRODUCT.coffeeMug,
             productName: expect.any(String),
             category: null, // not furniture: no discount
             quantity: 2,
@@ -69,8 +70,8 @@ describe('POST /api/orders/quote', () => {
         email: 'sean@example.ie',
         items: [
           // Out of stock, but may be sold out of stock (pre-order).
-          { productId: 'prd_laptop_14', quantity: 1 },
-          { productId: 'prd_table_lamp', quantity: 2 },
+          { productId: PRODUCT.laptop, quantity: 1 },
+          { productId: PRODUCT.tableLamp, quantity: 2 },
         ],
         couponCode: 'TECH15',
       }).expect(200);
@@ -86,7 +87,7 @@ describe('POST /api/orders/quote', () => {
         total: 119_511,
         lines: [
           {
-            productId: 'prd_laptop_14',
+            productId: PRODUCT.laptop,
             unitPriceNet: 104_900,
             lineNet: 104_900,
             discount: 15_735, // 15% of 1049.00, electronics only
@@ -94,7 +95,7 @@ describe('POST /api/orders/quote', () => {
             lineTotal: 109_673,
           },
           {
-            productId: 'prd_table_lamp',
+            productId: PRODUCT.tableLamp,
             unitPriceNet: 3_999,
             lineNet: 7_998,
             discount: 0,
@@ -108,7 +109,7 @@ describe('POST /api/orders/quote', () => {
     it('prices a basket without a coupon', async () => {
       const res = await quote({
         email: 'bob@example.com',
-        items: [{ productId: 'prd_headphones', quantity: 3 }],
+        items: [{ productId: PRODUCT.headphones, quantity: 3 }],
       }).expect(200);
 
       expect(res.body as QuoteDto).toMatchObject({
@@ -124,19 +125,19 @@ describe('POST /api/orders/quote', () => {
     it('has no side effects', async () => {
       const ordersBefore = await t.prisma.order.count();
       const chairBefore = await t.prisma.product.findUniqueOrThrow({
-        where: { id: 'prd_office_chair' },
+        where: { id: PRODUCT.officeChair },
       });
 
       await quote({
         email: 'alice@example.com',
-        items: [{ productId: 'prd_office_chair', quantity: 1 }],
+        items: [{ productId: PRODUCT.officeChair, quantity: 1 }],
         couponCode: 'WELCOME10',
       }).expect(200);
 
       await expect(t.prisma.order.count()).resolves.toBe(ordersBefore);
       await expect(
         t.prisma.product.findUniqueOrThrow({
-          where: { id: 'prd_office_chair' },
+          where: { id: PRODUCT.officeChair },
         }),
       ).resolves.toMatchObject({ inStock: chairBefore.inStock });
       await expect(
@@ -151,7 +152,7 @@ describe('POST /api/orders/quote', () => {
     it('rejects an unknown customer (422)', async () => {
       const res = await quote({
         email: 'nobody@example.com',
-        items: [{ productId: 'prd_oak_desk', quantity: 1 }],
+        items: [{ productId: PRODUCT.oakDesk, quantity: 1 }],
       }).expect(422);
 
       expect(res.body as ApiErrorBody).toEqual({
@@ -166,16 +167,16 @@ describe('POST /api/orders/quote', () => {
       const res = await quote({
         email: 'alice@example.com',
         items: [
-          { productId: 'prd_nope', quantity: 1 },
-          { productId: 'prd_oak_desk', quantity: 1 },
-          { productId: 'prd_gone', quantity: 1 },
+          { productId: UNKNOWN_PRODUCT[0], quantity: 1 },
+          { productId: PRODUCT.oakDesk, quantity: 1 },
+          { productId: UNKNOWN_PRODUCT[1], quantity: 1 },
         ],
       }).expect(422);
 
       expect(res.body as ApiErrorBody).toEqual({
         statusCode: 422,
         code: 'PRODUCT_NOT_FOUND',
-        message: 'Unknown products: prd_nope, prd_gone',
+        message: `Unknown products: ${UNKNOWN_PRODUCT[0]}, ${UNKNOWN_PRODUCT[1]}`,
         details: [
           { path: 'items.0.productId', message: 'Unknown product' },
           { path: 'items.2.productId', message: 'Unknown product' },
@@ -187,15 +188,15 @@ describe('POST /api/orders/quote', () => {
       const res = await quote({
         email: 'sean@example.ie',
         items: [
-          { productId: 'prd_table_lamp', quantity: 1 },
-          { productId: 'prd_headphones', quantity: 1 }, // GBP only
+          { productId: PRODUCT.tableLamp, quantity: 1 },
+          { productId: PRODUCT.headphones, quantity: 1 }, // GBP only
         ],
       }).expect(422);
 
       expect(res.body as ApiErrorBody).toEqual({
         statusCode: 422,
         code: 'PRODUCT_NOT_SOLD_IN_CURRENCY',
-        message: 'Not sold in EUR: prd_headphones',
+        message: 'Not sold in EUR: Wireless Headphones',
         details: [{ path: 'items.1.productId', message: 'Not sold in EUR' }],
       });
     });
@@ -204,15 +205,15 @@ describe('POST /api/orders/quote', () => {
       const res = await quote({
         email: 'alice@example.com',
         items: [
-          { productId: 'prd_monitor_27', quantity: 1 }, // 0 left, no pre-order
-          { productId: 'prd_office_chair', quantity: 2 }, // 1 left
+          { productId: PRODUCT.monitor, quantity: 1 }, // 0 left, no pre-order
+          { productId: PRODUCT.officeChair, quantity: 2 }, // 1 left
         ],
       }).expect(409);
 
       expect(res.body as ApiErrorBody).toEqual({
         statusCode: 409,
         code: 'OUT_OF_STOCK',
-        message: 'Not enough stock: prd_monitor_27, prd_office_chair',
+        message: 'Not enough stock: 27" Monitor, Ergonomic Office Chair',
         details: [
           { path: 'items.0.productId', message: 'Only 0 in stock' },
           { path: 'items.1.productId', message: 'Only 1 in stock' },
@@ -220,12 +221,26 @@ describe('POST /api/orders/quote', () => {
       });
     });
 
+    it('rejects a product id that is not a UUID (400)', async () => {
+      const res = await quote({
+        email: 'alice@example.com',
+        items: [{ productId: 'prd_oak_desk', quantity: 1 }],
+      }).expect(400);
+
+      expect(res.body as ApiErrorBody).toEqual({
+        statusCode: 400,
+        code: 'VALIDATION_FAILED',
+        message: 'items.0.productId: Must be a UUID',
+        details: [{ path: 'items.0.productId', message: 'Must be a UUID' }],
+      });
+    });
+
     it('rejects the same product twice in one basket (400)', async () => {
       const res = await quote({
         email: 'alice@example.com',
         items: [
-          { productId: 'prd_oak_desk', quantity: 1 },
-          { productId: 'prd_oak_desk', quantity: 1 },
+          { productId: PRODUCT.oakDesk, quantity: 1 },
+          { productId: PRODUCT.oakDesk, quantity: 1 },
         ],
       }).expect(400);
 
@@ -234,7 +249,7 @@ describe('POST /api/orders/quote', () => {
   });
 
   describe('coupon', () => {
-    const desk = [{ productId: 'prd_oak_desk', quantity: 1 }];
+    const desk = [{ productId: PRODUCT.oakDesk, quantity: 1 }];
 
     const couponError = async (
       body: CreateOrderInput,
@@ -262,7 +277,7 @@ describe('POST /api/orders/quote', () => {
       couponError(
         {
           email: 'alice@example.com',
-          items: [{ productId: 'prd_coffee_mug', quantity: 1 }], // no category
+          items: [{ productId: PRODUCT.coffeeMug, quantity: 1 }], // no category
           couponCode: 'FURNITURE20',
         },
         422,

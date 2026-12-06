@@ -30,12 +30,15 @@ const lineDetails = (
     message,
   }));
 
-const summary = (prefix: string, lines: { productId: string }[]) =>
-  `${prefix}: ${lines.map((l) => l.productId).join(', ')}`;
+/** Names the products for people; an unknown product has only its id. */
+const summary = (prefix: string, lines: LineProblem[]) =>
+  `${prefix}: ${lines.map((l) => l.productName ?? l.productId).join(', ')}`;
 
 export interface LineProblem {
   index: number;
   productId: string;
+  /** Absent when the product does not exist. */
+  productName?: string;
   message: string;
 }
 

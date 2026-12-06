@@ -6,6 +6,7 @@ import type {
 } from '@orders/shared';
 import request from 'supertest';
 import { createTestApp, type TestApp } from './support/test-app.js';
+import { PRODUCT, UNKNOWN_PRODUCT } from './support/seed-ids.js';
 
 const PAYMENT_WINDOW_MS = 600_000; // PAYMENT_WINDOW_SECONDS in test/setup-database.ts
 
@@ -48,8 +49,8 @@ describe('POST /api/orders', () => {
     const body: CreateOrderInput = {
       email: 'alice@example.com',
       items: [
-        { productId: 'prd_oak_desk', quantity: 1 },
-        { productId: 'prd_coffee_mug', quantity: 2 },
+        { productId: PRODUCT.oakDesk, quantity: 1 },
+        { productId: PRODUCT.coffeeMug, quantity: 2 },
       ],
       couponCode: 'furniture20',
     };
@@ -57,8 +58,8 @@ describe('POST /api/orders', () => {
       await request(t.http).post('/api/orders/quote').send(body).expect(200)
     ).body as QuoteDto;
     const [deskBefore, mugBefore] = [
-      await stockOf('prd_oak_desk'),
-      await stockOf('prd_coffee_mug'),
+      await stockOf(PRODUCT.oakDesk),
+      await stockOf(PRODUCT.coffeeMug),
     ];
 
     const before = Date.now();
@@ -93,8 +94,8 @@ describe('POST /api/orders', () => {
     expect(expiresAt).toBeGreaterThanOrEqual(before + PAYMENT_WINDOW_MS);
     expect(expiresAt).toBeLessThanOrEqual(Date.now() + PAYMENT_WINDOW_MS);
 
-    await expect(stockOf('prd_oak_desk')).resolves.toBe(deskBefore - 1);
-    await expect(stockOf('prd_coffee_mug')).resolves.toBe(mugBefore - 2);
+    await expect(stockOf(PRODUCT.oakDesk)).resolves.toBe(deskBefore - 1);
+    await expect(stockOf(PRODUCT.coffeeMug)).resolves.toBe(mugBefore - 2);
     await expect(
       t.prisma.customerCoupon.findFirstOrThrow({
         where: { code: 'FURNITURE20' },
@@ -114,16 +115,16 @@ describe('POST /api/orders', () => {
   it('sells a product that may be sold out of stock', async () => {
     const res = await create({
       email: 'sean@example.ie',
-      items: [{ productId: 'prd_laptop_14', quantity: 1 }], // 0 in stock, pre-order
+      items: [{ productId: PRODUCT.laptop, quantity: 1 }], // 0 in stock, pre-order
     }).expect(201);
 
     expect((res.body as OrderDetailDto).couponCode).toBeNull();
   });
 
   it('rejects the order for the last item once it is taken (409), writing nothing', async () => {
-    const chair = [{ productId: 'prd_office_chair', quantity: 1 }];
+    const chair = [{ productId: PRODUCT.officeChair, quantity: 1 }];
     await create({ email: 'bob@example.com', items: chair }).expect(201);
-    const before = await snapshot(['prd_office_chair']);
+    const before = await snapshot([PRODUCT.officeChair]);
 
     const res = await create({ email: 'bob@example.com', items: chair }).expect(
       409,
@@ -133,55 +134,55 @@ describe('POST /api/orders', () => {
       code: 'OUT_OF_STOCK',
       details: [{ path: 'items.0.productId', message: 'Only 0 in stock' }],
     });
-    await expect(snapshot(['prd_office_chair'])).resolves.toEqual(before);
+    await expect(snapshot([PRODUCT.officeChair])).resolves.toEqual(before);
   });
 
   it('rejects a coupon held by another unpaid order (409), writing nothing', async () => {
     const body: CreateOrderInput = {
       email: 'aoife@example.ie',
-      items: [{ productId: 'prd_table_lamp', quantity: 1 }],
+      items: [{ productId: PRODUCT.tableLamp, quantity: 1 }],
       couponCode: 'LOYAL25',
     };
     await create(body).expect(201);
-    const before = await snapshot(['prd_table_lamp']);
+    const before = await snapshot([PRODUCT.tableLamp]);
 
     const res = await create(body).expect(409);
 
     expect((res.body as ApiErrorBody).code).toBe('COUPON_IN_USE');
-    await expect(snapshot(['prd_table_lamp'])).resolves.toEqual(before);
+    await expect(snapshot([PRODUCT.tableLamp])).resolves.toEqual(before);
   });
 
   it('rejects an invalid basket with the quote errors (422), writing nothing', async () => {
-    const before = await snapshot(['prd_oak_desk']);
+    const before = await snapshot([PRODUCT.oakDesk]);
 
     const res = await create({
       email: 'alice@example.com',
       items: [
-        { productId: 'prd_oak_desk', quantity: 1 },
-        { productId: 'prd_nope', quantity: 1 },
+        { productId: PRODUCT.oakDesk, quantity: 1 },
+        { productId: UNKNOWN_PRODUCT[0], quantity: 1 },
       ],
     }).expect(422);
 
     expect((res.body as ApiErrorBody).code).toBe('PRODUCT_NOT_FOUND');
-    await expect(snapshot(['prd_oak_desk'])).resolves.toEqual(before);
+    await expect(snapshot([PRODUCT.oakDesk])).resolves.toEqual(before);
   });
   describe('Idempotency-Key', () => {
     const headphones = (quantity = 1): CreateOrderInput => ({
       email: 'bob@example.com',
-      items: [{ productId: 'prd_headphones', quantity }],
+      items: [{ productId: PRODUCT.headphones, quantity }],
     });
 
     it('returns the same order for a repeat, placing it once', async () => {
       const key = crypto.randomUUID();
       const first = await create(headphones(), key).expect(201);
-      const before = await snapshot(['prd_headphones']);
+      const before = await snapshot([PRODUCT.headphones]);
 
       const repeat = await create(headphones(), key).expect(201);
 
       expect(first.headers['idempotent-replayed']).toBeUndefined();
       expect(repeat.headers['idempotent-replayed']).toBe('true');
       expect(repeat.body).toEqual(first.body);
-      await expect(snapshot(['prd_headphones'])).resolves.toEqual(before);
+      await expect(snapshot([PRODUCT.headphones])).resolves.toEqual(before);
     });
 
     it('treats a request that differs only in form as a repeat', async () => {
@@ -190,8 +191,8 @@ describe('POST /api/orders', () => {
         {
           email: 'alice@example.com',
           items: [
-            { productId: 'prd_coffee_mug', quantity: 1 },
-            { productId: 'prd_oak_desk', quantity: 1 },
+            { productId: PRODUCT.coffeeMug, quantity: 1 },
+            { productId: PRODUCT.oakDesk, quantity: 1 },
           ],
           couponCode: 'WELCOME10',
         },
@@ -202,8 +203,8 @@ describe('POST /api/orders', () => {
         {
           email: ' ALICE@example.com ',
           items: [
-            { productId: 'prd_oak_desk', quantity: 1 },
-            { productId: 'prd_coffee_mug', quantity: 1 },
+            { productId: PRODUCT.oakDesk, quantity: 1 },
+            { productId: PRODUCT.coffeeMug, quantity: 1 },
           ],
           couponCode: ' welcome10 ',
         },
@@ -219,7 +220,7 @@ describe('POST /api/orders', () => {
     it('rejects the same key with a different request (422), writing nothing', async () => {
       const key = crypto.randomUUID();
       await create(headphones(1), key).expect(201);
-      const before = await snapshot(['prd_headphones']);
+      const before = await snapshot([PRODUCT.headphones]);
 
       const res = await create(headphones(2), key).expect(422);
 
@@ -234,7 +235,7 @@ describe('POST /api/orders', () => {
           },
         ],
       });
-      await expect(snapshot(['prd_headphones'])).resolves.toEqual(before);
+      await expect(snapshot([PRODUCT.headphones])).resolves.toEqual(before);
     });
 
     it('lets a key be reused, with any request, after its attempt failed', async () => {
@@ -242,7 +243,7 @@ describe('POST /api/orders', () => {
       await create(
         {
           email: 'bob@example.com',
-          items: [{ productId: 'prd_nope', quantity: 1 }],
+          items: [{ productId: UNKNOWN_PRODUCT[0], quantity: 1 }],
         },
         key,
       ).expect(422);
@@ -254,7 +255,7 @@ describe('POST /api/orders', () => {
 
     it('places one order when two requests with the same key arrive together', async () => {
       const key = crypto.randomUUID();
-      const before = await snapshot(['prd_headphones']);
+      const before = await snapshot([PRODUCT.headphones]);
 
       const responses = await Promise.all([
         create(headphones(), key),
@@ -267,7 +268,7 @@ describe('POST /api/orders', () => {
       expect(
         responses.filter((r) => r.headers['idempotent-replayed'] === 'true'),
       ).toHaveLength(1);
-      await expect(snapshot(['prd_headphones'])).resolves.toEqual({
+      await expect(snapshot([PRODUCT.headphones])).resolves.toEqual({
         orders: before.orders + 1,
         jobs: before.jobs + 1,
         stock: [before.stock[0] - 1],

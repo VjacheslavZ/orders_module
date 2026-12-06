@@ -7,6 +7,7 @@ import request, { type Response } from 'supertest';
 import { OrdersService } from '../src/modules/orders/orders.service.js';
 import { insertOrder } from './support/fixtures.js';
 import { createTestApp, type TestApp } from './support/test-app.js';
+import { PRODUCT } from './support/seed-ids.js';
 
 /**
  * Races between orders. Two kinds of test:
@@ -71,7 +72,7 @@ describe('POST /api/orders under concurrency', () => {
 
   describe('the last item', () => {
     it('is sold once when many orders race for it', async () => {
-      expect(await stockOf('prd_office_chair')).toBe(1);
+      expect(await stockOf(PRODUCT.officeChair)).toBe(1);
       const emails = [
         'alice@example.com',
         'bob@example.com',
@@ -84,7 +85,7 @@ describe('POST /api/orders under concurrency', () => {
         emails.map((email) =>
           create({
             email,
-            items: [{ productId: 'prd_office_chair', quantity: 1 }],
+            items: [{ productId: PRODUCT.officeChair, quantity: 1 }],
           }),
         ),
       );
@@ -93,28 +94,28 @@ describe('POST /api/orders under concurrency', () => {
       for (const res of responses.filter((r) => r.status === 409)) {
         expect((res.body as ApiErrorBody).code).toBe('OUT_OF_STOCK');
       }
-      await expect(stockOf('prd_office_chair')).resolves.toBe(0);
+      await expect(stockOf(PRODUCT.officeChair)).resolves.toBe(0);
       await expect(
-        t.prisma.orderItem.count({ where: { productId: 'prd_office_chair' } }),
+        t.prisma.orderItem.count({ where: { productId: PRODUCT.officeChair } }),
       ).resolves.toBe(1);
     });
 
     it('is not sold when another order takes it after the checks, and nothing is left behind', async () => {
-      const desk = { productId: 'prd_oak_desk', quantity: 1 };
-      const before = await snapshot(['prd_coffee_mug']);
+      const desk = { productId: PRODUCT.oakDesk, quantity: 1 };
+      const before = await snapshot([PRODUCT.coffeeMug]);
       let pending!: Promise<Response>;
 
       await t.prisma.$transaction(async (tx) => {
         // Another order takes the remaining desks but has not committed yet.
         await tx.product.update({
-          where: { id: 'prd_oak_desk' },
+          where: { id: PRODUCT.oakDesk },
           data: { inStock: 0 },
         });
         // Sees the committed stock (5), passes its checks, reserves the mug
         // (products are reserved in id order), then blocks on the desk row.
         pending = create({
           email: 'bob@example.com',
-          items: [{ productId: 'prd_coffee_mug', quantity: 3 }, desk],
+          items: [{ productId: PRODUCT.coffeeMug, quantity: 3 }, desk],
         });
         await untilAQueryWaitsForALock();
       });
@@ -123,10 +124,11 @@ describe('POST /api/orders under concurrency', () => {
       expect(res.status).toBe(409);
       expect(res.body as ApiErrorBody).toMatchObject({
         code: 'OUT_OF_STOCK',
+        message: 'Not enough stock: Oak Desk',
         details: [{ path: 'items.1.productId', message: 'Only 0 in stock' }],
       });
       // The mug reservation was rolled back with the order.
-      await expect(snapshot(['prd_coffee_mug'])).resolves.toEqual(before);
+      await expect(snapshot([PRODUCT.coffeeMug])).resolves.toEqual(before);
     });
   });
 
@@ -136,7 +138,7 @@ describe('POST /api/orders under concurrency', () => {
         Array.from({ length: 4 }, () =>
           create({
             email: 'alice@example.com',
-            items: [{ productId: 'prd_coffee_mug', quantity: 1 }],
+            items: [{ productId: PRODUCT.coffeeMug, quantity: 1 }],
             couponCode: 'WELCOME10',
           }),
         ),
@@ -162,7 +164,7 @@ describe('POST /api/orders under concurrency', () => {
       const other = await insertOrder(t.prisma, {
         customerEmail: 'aoife@example.ie',
       });
-      const before = await snapshot(['prd_table_lamp']);
+      const before = await snapshot([PRODUCT.tableLamp]);
       let pending!: Promise<Response>;
 
       await t.prisma.$transaction(async (tx) => {
@@ -174,7 +176,7 @@ describe('POST /api/orders under concurrency', () => {
         // the order, then blocks on the coupon row.
         pending = create({
           email: 'aoife@example.ie',
-          items: [{ productId: 'prd_table_lamp', quantity: 2 }],
+          items: [{ productId: PRODUCT.tableLamp, quantity: 2 }],
           couponCode: 'LOYAL25',
         });
         await untilAQueryWaitsForALock();
@@ -183,7 +185,7 @@ describe('POST /api/orders under concurrency', () => {
       const res = await pending;
       expect(res.status).toBe(409);
       expect((res.body as ApiErrorBody).code).toBe('COUPON_IN_USE');
-      await expect(snapshot(['prd_table_lamp'])).resolves.toEqual({
+      await expect(snapshot([PRODUCT.tableLamp])).resolves.toEqual({
         ...before,
         reservedCoupons: before.reservedCoupons + 1, // the other order's hold
       });
@@ -196,14 +198,14 @@ describe('POST /api/orders under concurrency', () => {
     const spy = vi
       .spyOn(orders, 'getDetail')
       .mockRejectedValueOnce(new Error('fails after the job was queued'));
-    const before = await snapshot(['prd_laptop_14']);
+    const before = await snapshot([PRODUCT.laptop]);
 
     try {
       await request(t.http)
         .post('/api/orders')
         .send({
           email: 'sean@example.ie',
-          items: [{ productId: 'prd_laptop_14', quantity: 1 }],
+          items: [{ productId: PRODUCT.laptop, quantity: 1 }],
           couponCode: 'TECH15',
         })
         .expect(500);
@@ -212,12 +214,12 @@ describe('POST /api/orders under concurrency', () => {
       spy.mockRestore();
     }
 
-    await expect(snapshot(['prd_laptop_14'])).resolves.toEqual(before);
+    await expect(snapshot([PRODUCT.laptop])).resolves.toEqual(before);
   });
 
   it('never deadlocks when orders list the same products in opposite order', async () => {
-    const mug = { productId: 'prd_coffee_mug', quantity: 1 };
-    const headphones = { productId: 'prd_headphones', quantity: 1 };
+    const mug = { productId: PRODUCT.coffeeMug, quantity: 1 };
+    const headphones = { productId: PRODUCT.headphones, quantity: 1 };
 
     const responses = await Promise.all(
       Array.from({ length: 8 }, (_, i) =>

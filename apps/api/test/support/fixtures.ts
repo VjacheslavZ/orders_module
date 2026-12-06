@@ -1,5 +1,6 @@
 import type { Prisma } from '../../src/generated/prisma/client.js';
 import type { PrismaService } from '../../src/infrastructure/prisma/prisma.service.js';
+import { PRODUCT } from './seed-ids.js';
 
 const MINUTE = 60_000;
 
@@ -42,7 +43,7 @@ export async function insertOrder(
       ...fields,
       items: {
         create: {
-          productId: 'prd_oak_desk',
+          productId: PRODUCT.oakDesk,
           productName: 'Oak desk',
           category: 'furniture',
           quantity: 1,

@@ -269,13 +269,19 @@ export class OrdersService {
       }
       const unitPriceNet = priceIn(product, currency);
       if (unitPriceNet === null) {
-        unpriced.push({ index, productId, message: `Not sold in ${currency}` });
+        unpriced.push({
+          index,
+          productId,
+          productName: product.name,
+          message: `Not sold in ${currency}`,
+        });
         return;
       }
       if (product.inStock < quantity && !product.allowSellingWhenOutOfStock) {
         outOfStock.push({
           index,
           productId,
+          productName: product.name,
           message: `Only ${Math.max(product.inStock, 0)} in stock`,
         });
       }
@@ -327,20 +333,24 @@ export class OrdersService {
     }
     if (!failed.length) return;
 
-    const stock = new Map(
+    const products = new Map(
       (await this.catalog.findMany(failed.map((f) => f.productId))).map((p) => [
         p.id,
-        p.inStock,
+        p,
       ]),
     );
     throw new OutOfStockError(
       failed
         .sort((a, b) => a.index - b.index)
-        .map(({ index, productId }) => ({
-          index,
-          productId,
-          message: `Only ${Math.max(stock.get(productId) ?? 0, 0)} in stock`,
-        })),
+        .map(({ index, productId }) => {
+          const product = products.get(productId);
+          return {
+            index,
+            productId,
+            productName: product?.name,
+            message: `Only ${Math.max(product?.inStock ?? 0, 0)} in stock`,
+          };
+        }),
     );
   }
 

@@ -2,6 +2,7 @@ import type { OrderDetailDto, OrderSummaryDto, Page } from '@orders/shared';
 import request from 'supertest';
 import { insertOrder, minutesFromNow } from './support/fixtures.js';
 import { createTestApp, type TestApp } from './support/test-app.js';
+import { PRODUCT } from './support/seed-ids.js';
 
 describe('order read endpoints', () => {
   let t: TestApp;
@@ -117,7 +118,7 @@ describe('order read endpoints', () => {
       });
       expect(detail.lines).toEqual([
         {
-          productId: 'prd_oak_desk',
+          productId: PRODUCT.oakDesk,
           productName: 'Oak desk',
           category: 'furniture',
           quantity: 1,
