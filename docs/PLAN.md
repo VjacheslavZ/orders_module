@@ -52,7 +52,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 - [x] **3.1** `OrdersService.expire`: change the status to expired/cancelled (only if still unpaid), release the stock and the coupon, and increase `abandonedOrdersCount`
 - [x] **3.2** The every-minute sweeper finds overdue orders and expires each one, one job per order
 - [x] **3.3** Tests: expiry via the delayed job (with a short payment window), expiry via the sweeper, and expiring the same order twice
-- [ ] **3.4** Web: the countdown runs out, then polling shows the order as cancelled
+- [x] **3.4** Web: the countdown runs out, then polling shows the order as cancelled
 
 ## Phase 4: Payments
 
