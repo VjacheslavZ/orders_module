@@ -112,3 +112,18 @@ export class CouponInUseError extends ConflictError {
     );
   }
 }
+
+export class IdempotencyKeyReusedError extends BusinessRuleError {
+  constructor() {
+    super(
+      ErrorCode.IDEMPOTENCY_KEY_REUSED,
+      'This Idempotency-Key was already used for a different order; send a new key for a new order',
+      [
+        {
+          path: 'idempotency-key',
+          message: 'Already used for a different request',
+        },
+      ],
+    );
+  }
+}

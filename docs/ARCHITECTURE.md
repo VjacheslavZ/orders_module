@@ -125,6 +125,13 @@ When a payment and the expiry job race, exactly one `UPDATE` matches and the oth
 
 One transaction (`OrdersService.create`); any failure rolls back all of it, the job included:
 
+0. With an `Idempotency-Key`: lock the key (`pg_advisory_xact_lock`, held until commit) and look
+   for an order created with it. If there is one and the request asks for the same order (same
+   email, products, quantities and coupon, compared with what the order stores), return it
+   as it is now, with `Idempotent-Replayed: true`. A different request with the same key is 422
+   `IDEMPOTENCY_KEY_REUSED`. The lock makes a concurrent duplicate wait for the first request
+   and then replay its order; the unique index on `orders.idempotency_key` is the backstop.
+   A key whose attempt failed left nothing behind, so it can be used again.
 1. The same checks and pricing as the quote (`priceBasket`): the customer by email, each product
    with a price in the customer's currency and enough stock, the coupon, then the pure `priceOrder()`
    (discount, then VAT, rounded half-up per line). These reject with 422, or 409 for stock and

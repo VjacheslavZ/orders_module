@@ -20,8 +20,12 @@ describe('POST /api/orders', () => {
     await t?.close();
   });
 
-  const create = (body: CreateOrderInput) =>
-    request(t.http).post('/api/orders').send(body);
+  const create = (body: CreateOrderInput, idempotencyKey?: string) => {
+    const req = request(t.http).post('/api/orders');
+    if (idempotencyKey !== undefined)
+      req.set('Idempotency-Key', idempotencyKey);
+    return req.send(body);
+  };
 
   const stockOf = async (productId: string) =>
     (await t.prisma.product.findUniqueOrThrow({ where: { id: productId } }))
@@ -160,5 +164,126 @@ describe('POST /api/orders', () => {
 
     expect((res.body as ApiErrorBody).code).toBe('PRODUCT_NOT_FOUND');
     await expect(snapshot(['prd_oak_desk'])).resolves.toEqual(before);
+  });
+  describe('Idempotency-Key', () => {
+    const headphones = (quantity = 1): CreateOrderInput => ({
+      email: 'bob@example.com',
+      items: [{ productId: 'prd_headphones', quantity }],
+    });
+
+    it('returns the same order for a repeat, placing it once', async () => {
+      const key = crypto.randomUUID();
+      const first = await create(headphones(), key).expect(201);
+      const before = await snapshot(['prd_headphones']);
+
+      const repeat = await create(headphones(), key).expect(201);
+
+      expect(first.headers['idempotent-replayed']).toBeUndefined();
+      expect(repeat.headers['idempotent-replayed']).toBe('true');
+      expect(repeat.body).toEqual(first.body);
+      await expect(snapshot(['prd_headphones'])).resolves.toEqual(before);
+    });
+
+    it('treats a request that differs only in form as a repeat', async () => {
+      const key = crypto.randomUUID();
+      const first = await create(
+        {
+          email: 'alice@example.com',
+          items: [
+            { productId: 'prd_coffee_mug', quantity: 1 },
+            { productId: 'prd_oak_desk', quantity: 1 },
+          ],
+          couponCode: 'WELCOME10',
+        },
+        key,
+      ).expect(201);
+
+      const repeat = await create(
+        {
+          email: ' ALICE@example.com ',
+          items: [
+            { productId: 'prd_oak_desk', quantity: 1 },
+            { productId: 'prd_coffee_mug', quantity: 1 },
+          ],
+          couponCode: ' welcome10 ',
+        },
+        key,
+      ).expect(201);
+
+      expect(repeat.headers['idempotent-replayed']).toBe('true');
+      expect((repeat.body as OrderDetailDto).id).toBe(
+        (first.body as OrderDetailDto).id,
+      );
+    });
+
+    it('rejects the same key with a different request (422), writing nothing', async () => {
+      const key = crypto.randomUUID();
+      await create(headphones(1), key).expect(201);
+      const before = await snapshot(['prd_headphones']);
+
+      const res = await create(headphones(2), key).expect(422);
+
+      expect(res.body as ApiErrorBody).toEqual({
+        statusCode: 422,
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        message: expect.any(String),
+        details: [
+          {
+            path: 'idempotency-key',
+            message: 'Already used for a different request',
+          },
+        ],
+      });
+      await expect(snapshot(['prd_headphones'])).resolves.toEqual(before);
+    });
+
+    it('lets a key be reused, with any request, after its attempt failed', async () => {
+      const key = crypto.randomUUID();
+      await create(
+        {
+          email: 'bob@example.com',
+          items: [{ productId: 'prd_nope', quantity: 1 }],
+        },
+        key,
+      ).expect(422);
+
+      const res = await create(headphones(), key).expect(201);
+
+      expect(res.headers['idempotent-replayed']).toBeUndefined();
+    });
+
+    it('places one order when two requests with the same key arrive together', async () => {
+      const key = crypto.randomUUID();
+      const before = await snapshot(['prd_headphones']);
+
+      const responses = await Promise.all([
+        create(headphones(), key),
+        create(headphones(), key),
+      ]);
+
+      expect(responses.map((r) => r.status)).toEqual([201, 201]);
+      const [a, b] = responses.map((r) => r.body as OrderDetailDto);
+      expect(a.id).toBe(b.id);
+      expect(
+        responses.filter((r) => r.headers['idempotent-replayed'] === 'true'),
+      ).toHaveLength(1);
+      await expect(snapshot(['prd_headphones'])).resolves.toEqual({
+        orders: before.orders + 1,
+        jobs: before.jobs + 1,
+        stock: [before.stock[0] - 1],
+      });
+    });
+
+    it.each([
+      ['blank', '   '],
+      ['longer than 255 characters', 'k'.repeat(256)],
+    ])('rejects a %s key (400)', async (_, key) => {
+      const res = await create(headphones(), key).expect(400);
+
+      expect(res.body as ApiErrorBody).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: [{ path: 'idempotency-key' }],
+      });
+    });
   });
 });

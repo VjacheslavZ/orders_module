@@ -52,3 +52,7 @@ export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 
 /** Header sent with POST requests that must not be applied twice. */
 export const IDEMPOTENCY_KEY_HEADER = 'idempotency-key';
+/** Any unique string per attempt; clients typically send a UUID. */
+export const idempotencyKeySchema = z.string().trim().min(1).max(255);
+/** Set to `true` on a response that replays an earlier request with the same key. */
+export const IDEMPOTENT_REPLAYED_HEADER = 'idempotent-replayed';

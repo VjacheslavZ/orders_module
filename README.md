@@ -129,7 +129,7 @@ docker-compose.yml        full local stack: postgres, mailpit, setup, api, worke
 
 7. **Reliable emails.** After a successful payment, a confirmation job is queued in the payment transaction. The worker retries failed deliveries with exponential backoff (8 retries, then a dead-letter queue). A `notifications` table, unique on order id + type, prevents duplicate emails on retry. Email failures never affect payment or order status.
 
-8. **Idempotent API.** `POST /orders` and `POST /orders/:id/payments` accept an `Idempotency-Key` header. The web app generates one per checkout or payment attempt, so double clicks and network retries are safe.
+8. **Idempotent API.** `POST /orders` and `POST /orders/:id/payments` accept an `Idempotency-Key` header. The web app generates one per checkout or payment attempt, so double clicks and network retries are safe. A repeat returns the original result with `Idempotent-Replayed: true`; the same key with a different request is rejected (422).
 
 9. **Money and pricing.** All amounts are integers in minor units. Pricing is a pure, unit-tested function (`orders/pricing/pricing.ts`). Orders store price, discount, VAT and total snapshots, so later catalogue or VAT changes never alter existing orders.
 
@@ -168,7 +168,7 @@ The brief leaves these points open; these are the choices made.
 | Stock / coupon reservation, status compare-and-set helpers | ✅ |
 | Web: shop, basket, checkout, orders list, order detail with actions | ✅ (UI wired to the API) |
 | Quote (`POST /api/orders/quote`) | ✅ |
-| Create order (`POST /api/orders`) | ✅ (idempotency key: ⏳) |
+| Create order (`POST /api/orders`, with `Idempotency-Key`) | ✅ |
 | Expire order (job + sweeper wired) | ⏳ stub (`OrdersService.expire`) |
 | Pay, request refund, process refund | ⏳ stub (`PaymentsService`) |
 | Confirmation and refund emails | ⏳ stub (`NotificationsService`) |

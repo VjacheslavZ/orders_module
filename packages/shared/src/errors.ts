@@ -50,5 +50,8 @@ export const ErrorCode = {
   COUPON_IN_USE: 'COUPON_IN_USE',
   /** 422: the coupon's category matches no item in the basket. */
   COUPON_NOT_APPLICABLE: 'COUPON_NOT_APPLICABLE',
+
+  /** 422: the Idempotency-Key was already used for a different request. */
+  IDEMPOTENCY_KEY_REUSED: 'IDEMPOTENCY_KEY_REUSED',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

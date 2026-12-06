@@ -29,6 +29,7 @@ import {
   CouponInUseError,
   CouponNotFoundError,
   CustomerNotFoundError,
+  IdempotencyKeyReusedError,
   OrderNotFoundError,
   OutOfStockError,
   ProductNotFoundError,
@@ -47,6 +48,31 @@ import {
   type PricingLineInput,
   type PricingResult,
 } from './pricing/pricing.js';
+
+/** First half of the two-int advisory lock keys taken on idempotency keys. */
+const IDEMPOTENCY_LOCK_SPACE = 1001;
+
+/**
+ * Whether a create request asks for the order that `order` records: same
+ * customer, same products and quantities, same coupon. Compared on what the
+ * order stores, so no copy of the original request is needed.
+ */
+function isSameOrderRequest(
+  order: {
+    customerEmail: string;
+    couponCode: string | null;
+    items: { productId: string; quantity: number }[];
+  },
+  input: CreateOrderInput,
+): boolean {
+  const quantities = new Map(order.items.map((i) => [i.productId, i.quantity]));
+  return (
+    order.customerEmail === input.email &&
+    (order.couponCode ?? null) === (input.couponCode?.toUpperCase() ?? null) &&
+    input.items.length === quantities.size &&
+    input.items.every((i) => quantities.get(i.productId) === i.quantity)
+  );
+}
 
 /** A basket checked against the catalogue and the customer's coupon, and priced. */
 export interface PricedBasket {
@@ -104,12 +130,26 @@ export class OrdersService {
    * then stock and coupon reservations, the order with its price snapshots, and
    * the delayed `order.expire` job. Any failure rolls all of it back, the job
    * included.
+   *
+   * With an idempotency key, a repeat of the same request returns the order the
+   * first one created (`replayed`), in its current state; the same key with a
+   * different request is a 422.
    */
   @Transactional()
   async create(
     input: CreateOrderInput,
-    _idempotencyKey?: string, // step 2.4
-  ): Promise<OrderDetailDto> {
+    idempotencyKey?: string,
+  ): Promise<{ order: OrderDetailDto; replayed: boolean }> {
+    if (idempotencyKey) {
+      const existing = await this.findByIdempotencyKey(idempotencyKey);
+      if (existing) {
+        if (!isSameOrderRequest(existing, input)) {
+          throw new IdempotencyKeyReusedError();
+        }
+        return { order: toOrderDetail(existing), replayed: true };
+      }
+    }
+
     const { customer, coupon, vatRateBps, pricing } =
       await this.priceBasket(input);
 
@@ -134,6 +174,7 @@ export class OrdersService {
         vatTotal: pricing.vatTotal,
         total: pricing.total,
         expiresAt,
+        idempotencyKey,
         items: { create: pricing.lines.map(toOrderItem) },
       },
     });
@@ -150,7 +191,7 @@ export class OrdersService {
       { startAfter: expiresAt },
     );
 
-    return this.getDetail(order.id);
+    return { order: await this.getDetail(order.id), replayed: false };
   }
 
   /**
@@ -255,6 +296,21 @@ export class OrdersService {
   }
 
   /**
+   * The order created with this idempotency key, if any. First takes a lock on the
+   * key until this transaction ends: a concurrent request with the same key waits
+   * here, then finds the order the first one committed instead of creating a
+   * second one. (The unique index on the key is only the last line of defence.)
+   */
+  private async findByIdempotencyKey(key: string) {
+    await this.txHost.tx
+      .$executeRaw`SELECT pg_advisory_xact_lock(${IDEMPOTENCY_LOCK_SPACE}::int, hashtext(${key}))`;
+    return this.txHost.tx.order.findUnique({
+      where: { idempotencyKey: key },
+      include: orderDetailInclude,
+    });
+  }
+
+  /**
    * Reserves stock for every line, or throws OutOfStockError naming each line
    * that lost a race since priceBasket read the stock. Products are updated in
    * id order, so two orders that share products cannot deadlock.
@@ -272,9 +328,10 @@ export class OrdersService {
     if (!failed.length) return;
 
     const stock = new Map(
-      (await this.catalog.findMany(failed.map((f) => f.productId))).map(
-        (p) => [p.id, p.inStock],
-      ),
+      (await this.catalog.findMany(failed.map((f) => f.productId))).map((p) => [
+        p.id,
+        p.inStock,
+      ]),
     );
     throw new OutOfStockError(
       failed
