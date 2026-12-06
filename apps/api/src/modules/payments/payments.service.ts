@@ -12,7 +12,9 @@ import { OrderNotFoundError } from '../orders/orders.errors.js';
 import { OrdersService } from '../orders/orders.service.js';
 import {
   OrderAlreadyPaidError,
+  OrderAlreadyRefundedError,
   OrderExpiredError,
+  OrderNotPaidError,
   PaymentIdempotencyKeyReusedError,
 } from './payments.errors.js';
 
@@ -95,15 +97,40 @@ export class PaymentsService {
   }
 
   /**
-   * One transaction:
-   * TODO:
-   *  1. orders.markRefundPending -> 409 unless paid (or refund_failed, to retry)
-   *  2. upsert refund row (orderId unique, amount = order.total)
-   *  3. queue.send(Queues.refundProcess, { orderId }, { singletonKey: orderId })
+   * Full refund of a paid order (or a new try after a refund failed), in one
+   * transaction: the order becomes `refund_pending`, its refund row is created
+   * (or reset) for the order total, and `refund.process` is queued to call the
+   * provider. The response does not wait for the provider (202).
+   *
+   * Asking again while the refund is pending changes nothing and returns the
+   * order, so a double click or two requests at once queue one refund. An order
+   * that was never paid, or is already refunded, is a 409.
    */
   @Transactional()
-  async requestRefund(_orderId: string): Promise<OrderDetailDto> {
-    throw new NotImplementedException('PaymentsService.requestRefund');
+  async requestRefund(orderId: string): Promise<OrderDetailDto> {
+    const order = await this.orders.findPaymentState(orderId);
+    if (!order) throw new OrderNotFoundError(orderId);
+
+    // Compare-and-set: of several requests at once, exactly one moves the order.
+    if (!(await this.orders.markRefundPending(orderId))) {
+      const now = await this.orders.findPaymentState(orderId);
+      if (now?.paymentStatus === 'refund_pending') {
+        return this.orders.getDetail(orderId);
+      }
+      throw now?.paymentStatus === 'refunded'
+        ? new OrderAlreadyRefundedError(orderId)
+        : new OrderNotPaidError(orderId);
+    }
+
+    await this.txHost.tx.refund.upsert({
+      where: { orderId },
+      create: { orderId, amount: order.total },
+      update: { status: 'pending', failureReason: null, completedAt: null },
+    });
+    // Committed with the request: the refund is processed if and only if it was accepted.
+    await this.queue.send(Queues.refundProcess, { orderId });
+
+    return this.orders.getDetail(orderId);
   }
 
   /**

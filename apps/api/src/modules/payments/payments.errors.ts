@@ -19,6 +19,24 @@ export class OrderExpiredError extends ConflictError {
   }
 }
 
+export class OrderNotPaidError extends ConflictError {
+  constructor(orderId: string) {
+    super(
+      ErrorCode.ORDER_NOT_PAID,
+      `Order ${orderId} was never paid, so there is nothing to refund`,
+    );
+  }
+}
+
+export class OrderAlreadyRefundedError extends ConflictError {
+  constructor(orderId: string) {
+    super(
+      ErrorCode.ORDER_ALREADY_REFUNDED,
+      `Order ${orderId} has already been refunded`,
+    );
+  }
+}
+
 export class PaymentIdempotencyKeyReusedError extends BusinessRuleError {
   constructor() {
     super(

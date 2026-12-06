@@ -181,7 +181,7 @@ sequenceDiagram
 
 ### Refund (`POST /api/orders/:id/refund`)
 
-1. The API runs CAS `paid → refund_pending`, inserts the `refunds` row and enqueues `refund.process` in one transaction, then returns 202.
+1. The API runs CAS `paid|refund_failed → refund_pending`, creates the `refunds` row (or resets it after a failed refund) and enqueues `refund.process` in one transaction, then returns 202. Asking again while the refund is pending returns 202 and queues nothing, so a double click or concurrent requests start one refund. A never-paid order is 409 `ORDER_NOT_PAID`; a refunded one is 409 `ORDER_ALREADY_REFUNDED`.
 2. The worker calls the (simulated) provider outside any transaction.
 3. It then runs CAS `refund_pending → refunded` and enqueues `notification.refund-completed`.
 4. If the provider fails, pg-boss retries. Once retries are exhausted the status becomes `refund_failed`, and the customer can request the refund again.
