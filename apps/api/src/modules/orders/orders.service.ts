@@ -417,7 +417,7 @@ export class OrdersService {
   // ------------------------------------------- status transitions (used by payments)
 
   /** What a payment needs to know about an order; null if there is none. */
-  findPaymentState(orderId: string) {
+  async findPaymentState(orderId: string) {
     return this.txHost.tx.order.findUnique({
       where: { id: orderId },
       select: {

@@ -5,6 +5,7 @@ import type {
 } from '@orders/shared';
 import request, { type Response } from 'supertest';
 import { OrdersService } from '../src/modules/orders/orders.service.js';
+import { untilAQueryWaitsForALock } from './support/concurrency.js';
 import { insertOrder } from './support/fixtures.js';
 import { createTestApp, type TestApp } from './support/test-app.js';
 import { PRODUCT } from './support/seed-ids.js';
@@ -54,18 +55,6 @@ describe('POST /api/orders under concurrency', () => {
       where: { reservedByOrderId: { not: null } },
     }),
   });
-
-  /** Resolves once some query in this database waits for a lock. */
-  const untilAQueryWaitsForALock = async () => {
-    for (let attempt = 0; attempt < 250; attempt++) {
-      const [{ waiting }] = await t.prisma.$queryRaw<{ waiting: number }[]>`
-        SELECT count(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-      if (waiting > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    throw new Error('No query blocked on a lock within 5 s');
-  };
 
   const statuses = (responses: Response[]) =>
     responses.map((r) => r.status).sort();
@@ -117,7 +106,7 @@ describe('POST /api/orders under concurrency', () => {
           email: 'bob@example.com',
           items: [{ productId: PRODUCT.coffeeMug, quantity: 3 }, desk],
         });
-        await untilAQueryWaitsForALock();
+        await untilAQueryWaitsForALock(t.prisma);
       });
 
       const res = await pending;
@@ -179,7 +168,7 @@ describe('POST /api/orders under concurrency', () => {
           items: [{ productId: PRODUCT.tableLamp, quantity: 2 }],
           couponCode: 'LOYAL25',
         });
-        await untilAQueryWaitsForALock();
+        await untilAQueryWaitsForALock(t.prisma);
       });
 
       const res = await pending;

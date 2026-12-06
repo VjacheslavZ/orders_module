@@ -59,7 +59,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 - [x] **4.1** `PaymentsService.pay` in one transaction. It records the payment attempt with an idempotency key.
   - On success: mark the order paid (only while not expired), redeem the coupon, increase `completedOrdersCount`, and queue the confirmation email.
   - On failure: mark the payment failed.
-- [ ] **4.2** Tests:
+- [x] **4.2** Tests:
   - a failed payment followed by a successful one
   - replaying a payment with the same key
   - a payment after `expires_at` returns 409
