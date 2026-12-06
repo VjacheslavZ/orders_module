@@ -185,12 +185,18 @@ Each stub lists its implementation steps in a `TODO` comment.
   - One Postgres container per run. Migrations and the seed run once into a template database.
   - Each test file gets its own copy of it, so files run in parallel and always start from the seed data.
   - Tests call the real Nest app (`test/support/test-app.ts`) over HTTP; nothing is mocked.
+  - Covered so far: quote pricing and every checkout rejection; placing an order; idempotent replays.
+  - Concurrency (`create-order-concurrency.e2e-spec.ts`):
+    - bursts of orders racing for the last item and for one coupon;
+    - forced interleavings: the test holds a row lock until the request is blocked on it, so the
+      request passes its checks and loses the race at the reservation every time;
+    - a failure after the expiry job is queued leaves no job behind;
+    - orders listing the same products in opposite order never deadlock.
   - Planned coverage, added with each flow:
-    - concurrency: two orders for the last item, the same coupon twice, pay vs. expire;
+    - pay vs. expire;
     - expiry by delayed job and by the sweeper;
     - email failures retried without changing order status, and no duplicate emails;
-    - refund state changes;
-    - idempotent replays.
+    - refund state changes.
 - **End-to-end (planned, Playwright):** one happy path: order → pay → confirmation email in Mailpit → refund.
 
 ## Known limitations

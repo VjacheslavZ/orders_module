@@ -44,7 +44,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 - [x] **2.2** Quote tests: VAT for GB and IE, unknown customer, product without a price in that currency, expired coupon, coupon that matches no line
 - [x] **2.3** `OrdersService.create` in one transaction: insert the order and its items, reserve stock, reserve the coupon, and queue the `order.expire` job
 - [x] **2.4** Idempotency for `POST /orders`: replaying the same key returns the existing order; the same key with a different body returns 422
-- [ ] **2.5** Concurrency tests: two orders racing for the last item, the same coupon on two orders, and that a rollback leaves no job behind
+- [x] **2.5** Concurrency tests: two orders racing for the last item, the same coupon on two orders, and that a rollback leaves no job behind
 - [ ] **2.6** Check the checkout flow by hand in the web app
 
 ## Phase 3: Expiry
