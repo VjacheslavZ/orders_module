@@ -68,7 +68,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 
 ## Phase 5: Notifications
 
-- [ ] **5.1** Email templates for order confirmation and refund completed: lines, discount, VAT and total
+- [x] **5.1** Email templates for order confirmation and refund completed: lines, discount, VAT and total
 - [ ] **5.2** `NotificationsService.sendOrderConfirmation`:
   - claim the `notifications` row for the order, and skip if it is already sent;
   - send the email outside any transaction, then mark it sent;
