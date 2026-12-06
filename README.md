@@ -173,7 +173,7 @@ The brief leaves these points open; these are the choices made.
 | Sweeper: one expiry job per overdue order | ✅ |
 | Pay (`POST /api/orders/:id/payments`, with `Idempotency-Key`) | ✅ |
 | Request refund, process refund | ⏳ stub (`PaymentsService`) |
-| Confirmation and refund emails | ⏳ stub (`NotificationsService`) |
+| Confirmation and refund emails: sent once, retried, dead-lettered with an alert | ✅ |
 | CI (GitHub Actions): lint, typecheck, tests, build, migration drift check | ✅ [`ci.yml`](.github/workflows/ci.yml) |
 | Integration test harness (Testcontainers, database per test file) | ✅ |
 | Integration tests for each flow | ⏳ added with each flow |
@@ -182,7 +182,7 @@ Each stub lists its implementation steps in a `TODO` comment.
 
 ## Testing approach
 
-- **Unit (Vitest):** the pricing engine covers VAT per country, category vs. whole-order coupons, rounding, rejected coupons and that totals equal the sum of lines.
+- **Unit (Vitest):** the pricing engine covers VAT per country, category vs. whole-order coupons, rounding, rejected coupons and that totals equal the sum of lines. The email templates are checked line by line, including HTML escaping.
 - **Integration (Vitest + Testcontainers + supertest), `pnpm --filter api test:e2e`, needs Docker:**
   - One Postgres container per run. Migrations and the seed run once into a template database.
   - Each test file gets its own copy of it, so files run in parallel and always start from the seed data.
@@ -200,9 +200,14 @@ Each stub lists its implementation steps in a `TODO` comment.
   - Payments (`pay-order.e2e-spec.ts`): success and failure effects, failure then success, idempotent
     replays (also two at once), 409 after `expires_at`, and a payment racing the expiry job in both
     orders, pausing one side inside its transaction so exactly one wins every time.
-  - Planned coverage, added with each flow:
-    - email failures retried without changing order status, and no duplicate emails;
-    - refund state changes.
+  - Emails through the real worker:
+    - `notifications.e2e-spec.ts` sends real SMTP to a Mailpit container of its own
+      (`test/support/mailpit.ts`): the confirmation arrives with the order's lines and totals, a
+      repeated job sends nothing, and the refund email is sent once, apart from the confirmation;
+    - `notification-retries.e2e-spec.ts` runs with `EMAIL_FAILURE_RATE=1`: the job retries and the
+      paid order is untouched; once retries run out the notification is marked failed and one
+      alert is logged, even if the dead-letter job is delivered again.
+  - Planned coverage, added with each flow: refund state changes.
 - **End-to-end (planned, Playwright):** one happy path: order → pay → confirmation email in Mailpit → refund.
 
 ## Known limitations

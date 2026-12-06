@@ -116,6 +116,27 @@ export class QueueService implements OnModuleInit, OnApplicationShutdown {
     handler: JobHandler<Q>,
     options: { localConcurrency?: number } = {},
   ): Promise<void> {
+    await this.consume(queue, handler, options);
+  }
+
+  /**
+   * Consume the dead-letter queue of `queue`: jobs that failed on every retry,
+   * with the same payload. Same rules as `work()`.
+   */
+  async workDeadLetter<Q extends QueueName>(
+    queue: Q,
+    handler: JobHandler<Q>,
+  ): Promise<void> {
+    const deadLetter = QUEUE_DEFINITIONS[queue].deadLetter;
+    if (!deadLetter) throw new Error(`Queue ${queue} has no dead-letter queue`);
+    await this.consume(deadLetter, handler, {});
+  }
+
+  private async consume<Q extends QueueName>(
+    queue: string,
+    handler: JobHandler<Q>,
+    options: { localConcurrency?: number },
+  ): Promise<void> {
     await this.boss.work<JobPayloads[Q]>(
       queue,
       { batchSize: 1, localConcurrency: options.localConcurrency ?? 1 },
