@@ -193,9 +193,11 @@ Each stub lists its implementation steps in a `TODO` comment.
       request passes its checks and loses the race at the reservation every time;
     - a failure after the expiry job is queued leaves no job behind;
     - orders listing the same products in opposite order never deadlock.
+  - Expiry through the real worker (`expiry-worker.e2e-spec.ts`, 2-second payment window): by the
+    delayed job, by the sweeper when the job was lost, once however often it runs, and never for a
+    paid order.
   - Planned coverage, added with each flow:
     - pay vs. expire;
-    - expiry by delayed job and by the sweeper;
     - email failures retried without changing order status, and no duplicate emails;
     - refund state changes.
 - **End-to-end (planned, Playwright):** one happy path: order → pay → confirmation email in Mailpit → refund.
