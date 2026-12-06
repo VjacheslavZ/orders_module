@@ -84,6 +84,21 @@ export function toOrderDetail(order: OrderDetailRow): OrderDetailDto {
   };
 }
 
+/** Price snapshot of one line, stored with the order. */
+export const toOrderItem = (
+  line: PricedLine,
+): Prisma.OrderItemUncheckedCreateWithoutOrderInput => ({
+  productId: line.productId,
+  productName: line.productName,
+  category: line.category,
+  quantity: line.quantity,
+  unitPriceNet: line.unitPriceNet,
+  lineNet: line.lineNet,
+  discount: line.discount,
+  vat: line.vat,
+  lineTotal: line.lineTotal,
+});
+
 const toLine = (line: PricedLine): OrderLineDto => ({
   productId: line.productId,
   productName: line.productName,

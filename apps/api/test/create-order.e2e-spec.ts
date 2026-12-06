@@ -1,0 +1,164 @@
+import type {
+  ApiErrorBody,
+  CreateOrderInput,
+  OrderDetailDto,
+  QuoteDto,
+} from '@orders/shared';
+import request from 'supertest';
+import { createTestApp, type TestApp } from './support/test-app.js';
+
+const PAYMENT_WINDOW_MS = 600_000; // PAYMENT_WINDOW_SECONDS in test/setup-database.ts
+
+describe('POST /api/orders', () => {
+  let t: TestApp;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  const create = (body: CreateOrderInput) =>
+    request(t.http).post('/api/orders').send(body);
+
+  const stockOf = async (productId: string) =>
+    (await t.prisma.product.findUniqueOrThrow({ where: { id: productId } }))
+      .inStock;
+
+  const expireJobs = (orderId?: string) =>
+    t.prisma.$queryRaw<{ data: { orderId: string }; start_after: Date }[]>`
+      SELECT data, start_after FROM pgboss.job
+      WHERE name = 'order.expire'
+        AND (${orderId ?? null}::text IS NULL OR data->>'orderId' = ${orderId ?? null})`;
+
+  /** Orders, expiry jobs and the given products' stock, to check a request wrote nothing. */
+  const snapshot = async (productIds: string[]) => ({
+    orders: await t.prisma.order.count(),
+    jobs: (await expireJobs()).length,
+    stock: await Promise.all(productIds.map(stockOf)),
+  });
+
+  it('places the order: priced as quoted, stock and coupon reserved, expiry queued', async () => {
+    const body: CreateOrderInput = {
+      email: 'alice@example.com',
+      items: [
+        { productId: 'prd_oak_desk', quantity: 1 },
+        { productId: 'prd_coffee_mug', quantity: 2 },
+      ],
+      couponCode: 'furniture20',
+    };
+    const quoted = (
+      await request(t.http).post('/api/orders/quote').send(body).expect(200)
+    ).body as QuoteDto;
+    const [deskBefore, mugBefore] = [
+      await stockOf('prd_oak_desk'),
+      await stockOf('prd_coffee_mug'),
+    ];
+
+    const before = Date.now();
+    const res = await create(body).expect(201);
+    const order = res.body as OrderDetailDto;
+
+    expect(order).toMatchObject({
+      id: expect.any(String),
+      number: expect.stringMatching(/^ORD-\d{6}$/),
+      customerEmail: 'alice@example.com',
+      status: 'awaiting_payment',
+      paymentStatus: 'pending',
+      deliveryCountry: quoted.deliveryCountry,
+      currency: quoted.currency,
+      vatRateBps: quoted.vatRateBps,
+      couponCode: 'FURNITURE20',
+      subtotalNet: quoted.subtotalNet,
+      discountTotal: quoted.discountTotal,
+      vatTotal: quoted.vatTotal,
+      total: quoted.total,
+      paidAt: null,
+      paymentAttempts: [],
+      availableActions: ['pay'],
+    });
+    const byProduct = (a: { productId: string }, b: { productId: string }) =>
+      a.productId.localeCompare(b.productId);
+    expect([...order.lines].sort(byProduct)).toEqual(
+      [...quoted.lines].sort(byProduct),
+    );
+
+    const expiresAt = new Date(order.expiresAt).getTime();
+    expect(expiresAt).toBeGreaterThanOrEqual(before + PAYMENT_WINDOW_MS);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + PAYMENT_WINDOW_MS);
+
+    await expect(stockOf('prd_oak_desk')).resolves.toBe(deskBefore - 1);
+    await expect(stockOf('prd_coffee_mug')).resolves.toBe(mugBefore - 2);
+    await expect(
+      t.prisma.customerCoupon.findFirstOrThrow({
+        where: { code: 'FURNITURE20' },
+      }),
+    ).resolves.toMatchObject({ reservedByOrderId: order.id });
+
+    const jobs = await expireJobs(order.id);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].start_after.getTime()).toBe(expiresAt);
+
+    const detail = await request(t.http)
+      .get(`/api/orders/${order.id}`)
+      .expect(200);
+    expect(detail.body).toEqual(order);
+  });
+
+  it('sells a product that may be sold out of stock', async () => {
+    const res = await create({
+      email: 'sean@example.ie',
+      items: [{ productId: 'prd_laptop_14', quantity: 1 }], // 0 in stock, pre-order
+    }).expect(201);
+
+    expect((res.body as OrderDetailDto).couponCode).toBeNull();
+  });
+
+  it('rejects the order for the last item once it is taken (409), writing nothing', async () => {
+    const chair = [{ productId: 'prd_office_chair', quantity: 1 }];
+    await create({ email: 'bob@example.com', items: chair }).expect(201);
+    const before = await snapshot(['prd_office_chair']);
+
+    const res = await create({ email: 'bob@example.com', items: chair }).expect(
+      409,
+    );
+
+    expect(res.body as ApiErrorBody).toMatchObject({
+      code: 'OUT_OF_STOCK',
+      details: [{ path: 'items.0.productId', message: 'Only 0 in stock' }],
+    });
+    await expect(snapshot(['prd_office_chair'])).resolves.toEqual(before);
+  });
+
+  it('rejects a coupon held by another unpaid order (409), writing nothing', async () => {
+    const body: CreateOrderInput = {
+      email: 'aoife@example.ie',
+      items: [{ productId: 'prd_table_lamp', quantity: 1 }],
+      couponCode: 'LOYAL25',
+    };
+    await create(body).expect(201);
+    const before = await snapshot(['prd_table_lamp']);
+
+    const res = await create(body).expect(409);
+
+    expect((res.body as ApiErrorBody).code).toBe('COUPON_IN_USE');
+    await expect(snapshot(['prd_table_lamp'])).resolves.toEqual(before);
+  });
+
+  it('rejects an invalid basket with the quote errors (422), writing nothing', async () => {
+    const before = await snapshot(['prd_oak_desk']);
+
+    const res = await create({
+      email: 'alice@example.com',
+      items: [
+        { productId: 'prd_oak_desk', quantity: 1 },
+        { productId: 'prd_nope', quantity: 1 },
+      ],
+    }).expect(422);
+
+    expect((res.body as ApiErrorBody).code).toBe('PRODUCT_NOT_FOUND');
+    await expect(snapshot(['prd_oak_desk'])).resolves.toEqual(before);
+  });
+});

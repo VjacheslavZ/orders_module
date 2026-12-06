@@ -2,6 +2,7 @@ import { Inject, Injectable, NotImplementedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TransactionHost, Transactional } from '@nestjs-cls/transactional';
 import {
+  Queues,
   VAT_RATE_BPS,
   type CreateOrderInput,
   type ListOrdersQuery,
@@ -37,6 +38,7 @@ import {
 import {
   orderDetailInclude,
   toOrderDetail,
+  toOrderItem,
   toOrderSummary,
   toQuote,
 } from './orders.mapper.js';
@@ -98,21 +100,57 @@ export class OrdersService {
   }
 
   /**
-   * Creates the order in ONE transaction (all or nothing):
-   * TODO:
-   *  1. same validation and pricing as quote()
-   *  2. insert order + items (price snapshots), expiresAt = now + PAYMENT_WINDOW_SECONDS
-   *  3. catalog.reserveStock per line -> 409 if false
-   *  4. customers.reserveCoupon -> 409 if false
-   *  5. queue.send(Queues.orderExpire, { orderId }, { startAfter: window, singletonKey: orderId })
-   *  Idempotency: unique orders.idempotency_key; on conflict return the existing order.
+   * Places the order in one transaction: the same checks and pricing as quote(),
+   * then stock and coupon reservations, the order with its price snapshots, and
+   * the delayed `order.expire` job. Any failure rolls all of it back, the job
+   * included.
    */
   @Transactional()
   async create(
-    _input: CreateOrderInput,
-    _idempotencyKey?: string,
+    input: CreateOrderInput,
+    _idempotencyKey?: string, // step 2.4
   ): Promise<OrderDetailDto> {
-    throw new NotImplementedException('OrdersService.create');
+    const { customer, coupon, vatRateBps, pricing } =
+      await this.priceBasket(input);
+
+    await this.reserveStock(input.items);
+
+    const windowSeconds = this.config.get('PAYMENT_WINDOW_SECONDS', {
+      infer: true,
+    });
+    const expiresAt = new Date(Date.now() + windowSeconds * 1000);
+    const order = await this.txHost.tx.order.create({
+      data: {
+        customerId: customer.id,
+        customerEmail: customer.email,
+        deliveryCountry: customer.deliveryCountry,
+        currency: customer.orderCurrency,
+        vatRateBps,
+        couponId: coupon?.id,
+        couponCode: coupon?.code,
+        couponPercentage: coupon?.discountPercentage,
+        subtotalNet: pricing.subtotalNet,
+        discountTotal: pricing.discountTotal,
+        vatTotal: pricing.vatTotal,
+        total: pricing.total,
+        expiresAt,
+        items: { create: pricing.lines.map(toOrderItem) },
+      },
+    });
+
+    if (coupon && !(await this.customers.reserveCoupon(coupon.id, order.id))) {
+      // Taken since priceBasket read it: report why, as the quote would now.
+      await this.usableCoupon(customer, coupon.code);
+      throw new CouponInUseError(coupon.code);
+    }
+
+    await this.queue.send(
+      Queues.orderExpire,
+      { orderId: order.id },
+      { startAfter: expiresAt },
+    );
+
+    return this.getDetail(order.id);
   }
 
   /**
@@ -214,6 +252,39 @@ export class OrdersService {
       throw new ProductNotSoldInCurrencyError(currency, unpriced);
     if (outOfStock.length) throw new OutOfStockError(outOfStock);
     return lines;
+  }
+
+  /**
+   * Reserves stock for every line, or throws OutOfStockError naming each line
+   * that lost a race since priceBasket read the stock. Products are updated in
+   * id order, so two orders that share products cannot deadlock.
+   */
+  private async reserveStock(items: CreateOrderInput['items']): Promise<void> {
+    const failed: { index: number; productId: string }[] = [];
+    const byProductId = items
+      .map((item, index) => ({ ...item, index }))
+      .sort((a, b) => a.productId.localeCompare(b.productId));
+    for (const { productId, quantity, index } of byProductId) {
+      if (!(await this.catalog.reserveStock(productId, quantity))) {
+        failed.push({ index, productId });
+      }
+    }
+    if (!failed.length) return;
+
+    const stock = new Map(
+      (await this.catalog.findMany(failed.map((f) => f.productId))).map(
+        (p) => [p.id, p.inStock],
+      ),
+    );
+    throw new OutOfStockError(
+      failed
+        .sort((a, b) => a.index - b.index)
+        .map(({ index, productId }) => ({
+          index,
+          productId,
+          message: `Only ${Math.max(stock.get(productId) ?? 0, 0)} in stock`,
+        })),
+    );
   }
 
   /** The customer's coupon with this code, if it can be used right now. */

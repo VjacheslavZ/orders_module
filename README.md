@@ -168,7 +168,7 @@ The brief leaves these points open; these are the choices made.
 | Stock / coupon reservation, status compare-and-set helpers | ✅ |
 | Web: shop, basket, checkout, orders list, order detail with actions | ✅ (UI wired to the API) |
 | Quote (`POST /api/orders/quote`) | ✅ |
-| Create order | ⏳ stub (`OrdersService.create`) |
+| Create order (`POST /api/orders`) | ✅ (idempotency key: ⏳) |
 | Expire order (job + sweeper wired) | ⏳ stub (`OrdersService.expire`) |
 | Pay, request refund, process refund | ⏳ stub (`PaymentsService`) |
 | Confirmation and refund emails | ⏳ stub (`NotificationsService`) |
