@@ -185,10 +185,11 @@ export class OrdersService {
       throw new CouponInUseError(coupon.code);
     }
 
+    // Keyed by order, so the sweeper can find this job instead of adding another.
     await this.queue.send(
       Queues.orderExpire,
       { orderId: order.id },
-      { startAfter: expiresAt },
+      { startAfter: expiresAt, singletonKey: order.id },
     );
 
     return { order: await this.getDetail(order.id), replayed: false };
@@ -231,7 +232,27 @@ export class OrdersService {
     return true;
   }
 
-  /** Returns ids of unpaid orders past their deadline (sweeper safety net). */
+  /**
+   * Sweeper safety net: makes sure every overdue unpaid order has an
+   * `order.expire` job due now. An order whose job is still queued (late, or
+   * waiting to retry) has it moved to now; one whose job is gone (lost, or failed
+   * for good) gets a new one. Never more than one queued job per order, however
+   * often this runs. Returns the orders that needed a new job.
+   */
+  async queueOverdueExpiries(): Promise<string[]> {
+    const requeued: string[] = [];
+    for (const orderId of await this.findOverdueIds()) {
+      const { inserted } = await this.queue.upsert(
+        Queues.orderExpire,
+        { orderId },
+        { singletonKey: orderId, startAfter: new Date() },
+      );
+      if (inserted) requeued.push(orderId);
+    }
+    return requeued;
+  }
+
+  /** Returns ids of unpaid orders past their deadline, oldest deadline first. */
   async findOverdueIds(limit = 100): Promise<string[]> {
     const rows = await this.txHost.tx.order.findMany({
       where: {

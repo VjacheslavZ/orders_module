@@ -19,11 +19,13 @@ export class OrdersProcessor implements OnApplicationBootstrap {
       if (expired) this.logger.log(`Order ${job.data.orderId} expired`);
     });
 
+    // The sweeper only queues jobs: each order expires in its own job, with its
+    // own retries, so one failing order cannot hold up the others.
     await this.queue.work(Queues.orderExpireSweep, async () => {
-      for (const orderId of await this.orders.findOverdueIds()) {
-        if (await this.orders.expire(orderId)) {
-          this.logger.warn(`Sweeper expired order ${orderId} (delayed job missed)`);
-        }
+      for (const orderId of await this.orders.queueOverdueExpiries()) {
+        this.logger.warn(
+          `Sweeper queued expiry of order ${orderId} (its delayed job was missing)`,
+        );
       }
     });
   }
