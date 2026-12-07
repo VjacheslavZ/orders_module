@@ -114,7 +114,7 @@ export function OrderDetailPage() {
             {!windowClosed && order.availableActions.includes('pay') && (
               <>
                 <PaymentCountdown expiresAt={order.expiresAt} now={now} />
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                   <Button disabled={pay.isPending} onClick={() => pay.mutate('success')}>
                     {pay.isPending && pay.variables === 'success' ? 'Paying…' : 'Pay (simulate success)'}
                   </Button>

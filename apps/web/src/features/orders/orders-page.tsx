@@ -27,7 +27,7 @@ export function OrdersPage() {
         <Input
           // Remounts with the URL, so "Clear filter" empties the field too.
           key={email}
-          className="max-w-xs"
+          className="w-full sm:max-w-xs"
           placeholder="Filter by email"
           aria-label="Filter by email"
           defaultValue={email}

@@ -40,7 +40,15 @@ export function CheckoutPage() {
     cart.lines.find((l) => l.productId === order.items[index]?.productId)?.name
   const onError = (e: Error, order: CreateOrderInput) => toast.error(...errorToast(e, { lineName: lineName(order) }))
 
-  const quote = useMutation({ mutationFn: api.quote, onError })
+  // On a phone the summary sits below the form, out of sight: bring it, and its Place order
+  // button, into view. Where it is already visible ("nearest") nothing moves.
+  const summary = useRef<HTMLDivElement>(null)
+  const quote = useMutation({
+    mutationFn: api.quote,
+    onSuccess: () =>
+      requestAnimationFrame(() => summary.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })),
+    onError,
+  })
   const create = useMutation({
     mutationFn: (order: CreateOrderInput) => api.createOrder(order, idempotencyKeyFor(order)),
     onSuccess: (order) => {
@@ -85,12 +93,13 @@ export function CheckoutPage() {
           {cart.lines.map((l, i) => {
             const lineProblem = problem(`items.${i}.productId`) ?? problem(`items.${i}.quantity`)
             return (
-              <div key={l.productId} className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate">{l.name}</div>
+              // Phones: the name on its own row, the controls below it. Wider screens: one row.
+              <div key={l.productId} className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
+                <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
+                  <div className="break-words">{l.name}</div>
                   {lineProblem && <FieldProblem id={`line-${i}-problem`}>{lineProblem}</FieldProblem>}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-1 items-center gap-2 sm:flex-none">
                   <Input
                     type="number"
                     min={0}
@@ -101,7 +110,7 @@ export function CheckoutPage() {
                     value={l.quantity}
                     onChange={(e) => cart.setQuantity(l.productId, Number(e.target.value))}
                   />
-                  <span className="w-24 text-right text-sm">
+                  <span className="flex-1 text-right text-sm sm:w-24 sm:flex-none">
                     {formatMoney(l.unitPriceNet * l.quantity, cart.currency)}
                   </span>
                   <Button
@@ -144,7 +153,7 @@ export function CheckoutPage() {
               />
               {problem('couponCode') && <FieldProblem id="coupon-problem">{problem('couponCode')}</FieldProblem>}
             </div>
-            <Button type="submit" variant="outline" disabled={quote.isPending}>
+            <Button type="submit" variant="outline" className="w-full sm:w-auto" disabled={quote.isPending}>
               {quote.isPending ? 'Reviewing…' : 'Review order'}
             </Button>
           </form>
@@ -152,7 +161,7 @@ export function CheckoutPage() {
       </Card>
 
       {reviewed && (
-        <Card>
+        <Card ref={summary} className="scroll-mt-4">
           <CardHeader>
             <CardTitle>Order summary</CardTitle>
           </CardHeader>

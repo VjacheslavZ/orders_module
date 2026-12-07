@@ -91,7 +91,7 @@ export function RefundPanel({ order, onUpdated, refetch }: Props) {
       {confirming ? (
         <div className="space-y-2 rounded-lg border p-3">
           <p className="text-sm">Refund {amount} to the original payment method? This cannot be undone.</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <Button variant="destructive" disabled={refund.isPending} onClick={() => refund.mutate()}>
               {refund.isPending ? 'Requesting…' : `Yes, refund ${amount}`}
             </Button>
@@ -101,7 +101,7 @@ export function RefundPanel({ order, onUpdated, refetch }: Props) {
           </div>
         </div>
       ) : (
-        <Button variant="destructive" onClick={() => setConfirming(true)}>
+        <Button variant="destructive" className="w-full sm:w-auto" onClick={() => setConfirming(true)}>
           {failed ? 'Try the refund again' : 'Request full refund'}
         </Button>
       )}
