@@ -26,3 +26,8 @@ apps/api/src/generated/
 
 # Playwright MCP snapshots
 .playwright-mcp/
+
+# Playwright test results and reports
+test-results/
+playwright-report/
+blob-report/
