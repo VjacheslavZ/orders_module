@@ -90,9 +90,9 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 
 ## Phase 7: Frontend polish
 
-- [ ] **7.1** Loading, empty and error states, and toast messages for every error code
-- [ ] **7.2** Check the layout on a phone screen: the orders list as cards, the checkout, the order detail
-- [ ] **7.3** One Playwright end-to-end test: order, pay, email arrives in Mailpit, refund
+- [x] **7.1** Loading, empty and error states, and toast messages for every error code
+- [x] **7.2** Check the layout on a phone screen: the orders list as cards, the checkout, the order detail
+- [x] **7.3** One Playwright end-to-end test: order, pay, email arrives in Mailpit, refund
 
 ## Phase 8: Hardening and delivery
 

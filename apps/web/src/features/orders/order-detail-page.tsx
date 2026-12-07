@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
+import { ErrorState, StaleDataNotice } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorCode, type OrderDetailDto, type PaymentOutcome } from '@orders/shared'
 import { api, ApiError } from '@/lib/api'
+import { errorToast } from '@/lib/errors'
 import { OrderTotals } from './order-totals'
 import { RefundPanel } from './refund-panel'
 import { StatusBadge } from './status-badge'
@@ -57,7 +60,7 @@ export function OrderDetailPage() {
       }
     },
     onError: (e) => {
-      toast.error(...payErrorMessage(e))
+      toast.error(...errorToast(e))
       // The order changed under us (paid elsewhere, or expired): show its real state.
       if (e instanceof ApiError && e.status === 409) void refetch()
     },
@@ -67,89 +70,93 @@ export function OrderDetailPage() {
     },
   })
 
-  if (error) return <p className="text-destructive">{error.message}</p>
-  if (!order) return <p className="text-muted-foreground">Loading…</p>
+  if (!order) {
+    if (!error) return <OrderSkeleton />
+    const notFound = error instanceof ApiError && error.code === ErrorCode.ORDER_NOT_FOUND
+    return (
+      <ErrorState error={error} onRetry={notFound ? undefined : refetch}>
+        <Button asChild variant={notFound ? 'outline' : 'ghost'}>
+          <Link to="/orders">See all orders</Link>
+        </Button>
+      </ErrorState>
+    )
+  }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2">
-            {order.number}
-            <StatusBadge status={order.status} />
-            <StatusBadge status={order.paymentStatus} />
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            {order.customerEmail} · delivery {order.deliveryCountry} ·{' '}
-            {new Date(order.createdAt).toLocaleString()}
-          </p>
-        </CardHeader>
-        <CardContent>
-          <OrderTotals order={order} />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Actions</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {windowClosed && (
-            <p className="text-sm text-muted-foreground">Payment window closed. Cancelling the order…</p>
-          )}
-          {!windowClosed && order.availableActions.includes('pay') && (
-            <>
-              <PaymentCountdown expiresAt={order.expiresAt} now={now} />
-              <div className="flex flex-wrap gap-2">
-                <Button disabled={pay.isPending} onClick={() => pay.mutate('success')}>
-                  Pay (simulate success)
-                </Button>
-                <Button variant="outline" disabled={pay.isPending} onClick={() => pay.mutate('failure')}>
-                  Pay (simulate failure)
-                </Button>
-              </div>
-            </>
-          )}
-          <RefundPanel order={order} onUpdated={onDone} refetch={refetch} />
-          {order.paymentStatus === 'expired' && (
+    <div className="space-y-4">
+      {error && <StaleDataNotice error={error} />}
+      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              {order.number}
+              <StatusBadge status={order.status} />
+              <StatusBadge status={order.paymentStatus} />
+            </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Not paid in time: the order was cancelled and its items and coupon were released.
+              {order.customerEmail} · delivery {order.deliveryCountry} ·{' '}
+              {new Date(order.createdAt).toLocaleString()}
             </p>
-          )}
-          {order.availableActions.length === 0 && !windowClosed && !explained(order.paymentStatus) && (
-            <p className="text-sm text-muted-foreground">No actions available.</p>
-          )}
-          {order.paymentAttempts.length > 0 && (
-            <ul className="text-xs text-muted-foreground">
-              {order.paymentAttempts.map((a) => (
-                <li key={a.id}>
-                  {new Date(a.createdAt).toLocaleTimeString()}: payment {a.outcome}
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+          </CardHeader>
+          <CardContent>
+            <OrderTotals order={order} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Actions</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {windowClosed && (
+              <p className="text-sm text-muted-foreground">Payment window closed. Cancelling the order…</p>
+            )}
+            {!windowClosed && order.availableActions.includes('pay') && (
+              <>
+                <PaymentCountdown expiresAt={order.expiresAt} now={now} />
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  <Button disabled={pay.isPending} onClick={() => pay.mutate('success')}>
+                    {pay.isPending && pay.variables === 'success' ? 'Paying…' : 'Pay (simulate success)'}
+                  </Button>
+                  <Button variant="outline" disabled={pay.isPending} onClick={() => pay.mutate('failure')}>
+                    {pay.isPending && pay.variables === 'failure' ? 'Paying…' : 'Pay (simulate failure)'}
+                  </Button>
+                </div>
+              </>
+            )}
+            <RefundPanel order={order} onUpdated={onDone} refetch={refetch} />
+            {order.paymentStatus === 'expired' && (
+              <p className="text-sm text-muted-foreground">
+                Not paid in time: the order was cancelled and its items and coupon were released.
+              </p>
+            )}
+            {order.availableActions.length === 0 && !windowClosed && !explained(order.paymentStatus) && (
+              <p className="text-sm text-muted-foreground">No actions available.</p>
+            )}
+            {order.paymentAttempts.length > 0 && (
+              <ul className="text-xs text-muted-foreground">
+                {order.paymentAttempts.map((a) => (
+                  <li key={a.id}>
+                    {new Date(a.createdAt).toLocaleTimeString()}: payment {a.outcome}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }
 
-/** A toast title and description for a payment the server did not accept. */
-function payErrorMessage(e: Error): [string, { description: string }?] {
-  if (!(e instanceof ApiError)) {
-    return ['Could not reach the server', { description: 'Check your connection and press Pay again.' }]
-  }
-  switch (e.code) {
-    case ErrorCode.ORDER_EXPIRED:
-      return [
-        'Too late to pay',
-        { description: 'The payment window has closed, so the order is cancelled. Nothing was charged.' },
-      ]
-    case ErrorCode.ORDER_ALREADY_PAID:
-      return ['This order is already paid', { description: 'No second payment was taken.' }]
-    default:
-      return [e.message]
-  }
+/** The page's shape while the order loads. */
+function OrderSkeleton() {
+  return (
+    <div className="grid gap-6 lg:grid-cols-[2fr_1fr]" aria-label="Loading order">
+      <Skeleton className="h-80" />
+      <Skeleton className="h-40" />
+    </div>
+  )
 }
 
 /** Statuses the actions card explains, so it need not say "No actions available". */

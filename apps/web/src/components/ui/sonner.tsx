@@ -39,6 +39,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          // Error toasts list one problem per line.
+          description: "whitespace-pre-line",
         },
       }}
       {...props}

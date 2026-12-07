@@ -3,7 +3,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { useCart } from '@/features/cart/cart-context'
 
 const link = ({ isActive }: { isActive: boolean }) =>
-  isActive ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'
+  `whitespace-nowrap ${isActive ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}`
 
 export function Layout() {
   const cart = useCart()
@@ -11,8 +11,8 @@ export function Layout() {
   return (
     <div className="min-h-svh">
       <header className="border-b">
-        <nav className="mx-auto flex max-w-6xl items-center gap-4 p-4 text-sm sm:gap-6">
-          <NavLink to="/" end className="mr-auto text-base font-semibold">Orders demo</NavLink>
+        <nav className="mx-auto flex max-w-6xl items-center gap-3 p-4 text-sm sm:gap-6">
+          <NavLink to="/" end className="mr-auto text-base font-semibold whitespace-nowrap">Orders demo</NavLink>
           <NavLink to="/" end className={link}>Shop</NavLink>
           <NavLink to="/checkout" className={link}>Basket ({count})</NavLink>
           <NavLink to="/orders" className={link}>Orders</NavLink>

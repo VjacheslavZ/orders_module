@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { ErrorCode, type OrderDetailDto, type PaymentStatus } from '@orders/shared'
+import type { OrderDetailDto, PaymentStatus } from '@orders/shared'
 import { api, ApiError } from '@/lib/api'
+import { errorToast } from '@/lib/errors'
 import { formatMoney } from '@/lib/money'
 
 type Props = {
@@ -39,7 +40,7 @@ export function RefundPanel({ order, onUpdated, refetch }: Props) {
     },
     onError: (e) => {
       setConfirming(false)
-      toast.error(...refundErrorMessage(e))
+      toast.error(...errorToast(e))
       // The order changed under us (refunded already, say): show its real state.
       if (e instanceof ApiError && e.status === 409) void refetch()
     },
@@ -90,7 +91,7 @@ export function RefundPanel({ order, onUpdated, refetch }: Props) {
       {confirming ? (
         <div className="space-y-2 rounded-lg border p-3">
           <p className="text-sm">Refund {amount} to the original payment method? This cannot be undone.</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <Button variant="destructive" disabled={refund.isPending} onClick={() => refund.mutate()}>
               {refund.isPending ? 'Requesting…' : `Yes, refund ${amount}`}
             </Button>
@@ -100,7 +101,7 @@ export function RefundPanel({ order, onUpdated, refetch }: Props) {
           </div>
         </div>
       ) : (
-        <Button variant="destructive" onClick={() => setConfirming(true)}>
+        <Button variant="destructive" className="w-full sm:w-auto" onClick={() => setConfirming(true)}>
           {failed ? 'Try the refund again' : 'Request full refund'}
         </Button>
       )}
@@ -121,19 +122,4 @@ function useRefundOutcomeToast(status: PaymentStatus, amount: string) {
       toast.error('Refund failed', { description: 'Nothing was refunded. You can try again.' })
     }
   }, [status, amount])
-}
-
-/** A toast title and description for a refund request the server did not accept. */
-function refundErrorMessage(e: Error): [string, { description: string }?] {
-  if (!(e instanceof ApiError)) {
-    return ['Could not reach the server', { description: 'Check your connection and try again.' }]
-  }
-  switch (e.code) {
-    case ErrorCode.ORDER_ALREADY_REFUNDED:
-      return ['Already refunded', { description: 'This order has already been refunded.' }]
-    case ErrorCode.ORDER_NOT_PAID:
-      return ['Nothing to refund', { description: 'This order was never paid.' }]
-    default:
-      return [e.message]
-  }
 }

@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
+import { PackageOpenIcon } from 'lucide-react'
+import { EmptyState, ErrorState } from '@/components/page-states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,12 +11,10 @@ import { formatMoney } from '@/lib/money'
 
 export function CatalogPage() {
   const cart = useCart()
-  const { data: products, isLoading, error } = useQuery({
+  const { data: products, isLoading, error, refetch } = useQuery({
     queryKey: ['products', cart.currency],
     queryFn: () => api.products(cart.currency),
   })
-
-  if (error) return <p className="text-destructive">{error.message}</p>
 
   return (
     <div className="space-y-4">
@@ -35,9 +35,18 @@ export function CatalogPage() {
       </div>
       <p className="text-sm text-muted-foreground">Prices exclude VAT. VAT is added at checkout.</p>
 
+      {error && !products && <ErrorState error={error} onRetry={refetch} />}
+      {products?.length === 0 && (
+        <EmptyState
+          icon={<PackageOpenIcon />}
+          title="No products for sale"
+          description="Nothing is on sale right now. Please check back later."
+        />
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {isLoading &&
-          Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-44" />)}
+          Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-44" aria-hidden />)}
         {products?.map((p) => (
           <Card key={p.id} className="flex flex-col">
             <CardHeader>

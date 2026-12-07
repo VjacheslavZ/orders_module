@@ -65,6 +65,7 @@ Use one mode at a time: both use the same ports and write to the same build fold
 | `pnpm dev` | Builds `packages/shared`, then runs the API, worker and web app in watch mode |
 | `pnpm test` | Unit tests (Vitest) |
 | `pnpm --filter api test:e2e` | Integration tests against a real Postgres (Testcontainers, needs Docker) |
+| `pnpm --filter web test:e2e` | End-to-end browser test (Playwright) against the running `docker compose up` stack |
 | `pnpm lint` / `pnpm typecheck` | oxlint / TypeScript, all packages |
 | `pnpm build` | Production build of all packages |
 | `pnpm db:reset` | Drop the database, re-run migrations and the seed |
@@ -178,6 +179,7 @@ The brief leaves these points open; these are the choices made.
 | CI (GitHub Actions): lint, typecheck, tests, build, migration drift check | ✅ [`ci.yml`](.github/workflows/ci.yml) |
 | Integration test harness (Testcontainers, database per test file) | ✅ |
 | Integration tests for each flow (quote, order, expiry, payment, emails, refunds) | ✅ |
+| End-to-end browser test: order, pay, emails, refund (Playwright, desktop and phone) | ✅ |
 
 Each stub lists its implementation steps in a `TODO` comment.
 
@@ -216,7 +218,18 @@ Each stub lists its implementation steps in a `TODO` comment.
     - `refund-worker.e2e-spec.ts`, with the real worker, a fake provider and Mailpit: the full
       refund flow and its email; a repeated job or dead-letter job changes nothing; when retries
       run out the order becomes `refund_failed` with one alert, and asking again refunds it.
-- **End-to-end (planned, Playwright):** one happy path: order → pay → confirmation email in Mailpit → refund.
+- **End-to-end (Playwright), `pnpm --filter web test:e2e`:**
+  - One test, [`apps/web/e2e/order-pay-refund.spec.ts`](apps/web/e2e/order-pay-refund.spec.ts), drives the
+    whole running stack in Chromium: add a product, review and place the order, pay, check the
+    confirmation email in Mailpit, request a refund, watch it go from pending to refunded, and
+    check the refund email.
+  - It runs twice, at a desktop size and at a phone size (Pixel 7).
+  - It needs the stack running with its defaults (`docker compose up`, no failure rates), plus
+    the browser, installed once with `pnpm --filter web exec playwright install chromium`. It uses
+    the seed data and creates a new order each run, so it can run again on the same database.
+    `E2E_BASE_URL` and `MAILPIT_URL` point it elsewhere.
+  - On failure, `apps/web/playwright-report/` holds a screenshot and a trace
+    (`pnpm --filter web exec playwright show-report`).
 
 ## Known limitations
 
