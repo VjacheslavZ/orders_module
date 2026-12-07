@@ -425,6 +425,7 @@ export class OrdersService {
         customerId: true,
         paymentStatus: true,
         expiresAt: true,
+        total: true,
       },
     });
   }

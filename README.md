@@ -172,11 +172,12 @@ The brief leaves these points open; these are the choices made.
 | Expire order: cancel, release stock and coupon, count as abandoned | ✅ |
 | Sweeper: one expiry job per overdue order | ✅ |
 | Pay (`POST /api/orders/:id/payments`, with `Idempotency-Key`) | ✅ |
-| Request refund, process refund | ⏳ stub (`PaymentsService`) |
+| Request refund (`POST /api/orders/:id/refund`, 202) | ✅ |
+| Process refund: simulated provider, then refunded and emailed | ✅ |
 | Confirmation and refund emails: sent once, retried, dead-lettered with an alert | ✅ |
 | CI (GitHub Actions): lint, typecheck, tests, build, migration drift check | ✅ [`ci.yml`](.github/workflows/ci.yml) |
 | Integration test harness (Testcontainers, database per test file) | ✅ |
-| Integration tests for each flow | ⏳ added with each flow |
+| Integration tests for each flow (quote, order, expiry, payment, emails, refunds) | ✅ |
 
 Each stub lists its implementation steps in a `TODO` comment.
 
@@ -207,7 +208,14 @@ Each stub lists its implementation steps in a `TODO` comment.
     - `notification-retries.e2e-spec.ts` runs with `EMAIL_FAILURE_RATE=1`: the job retries and the
       paid order is untouched; once retries run out the notification is marked failed and one
       alert is logged, even if the dead-letter job is delivered again.
-  - Planned coverage, added with each flow: refund state changes.
+  - Refunds:
+    - `refund-order.e2e-spec.ts`: a paid order goes to `refund_pending` with a refund row for its
+      total and one job, also when asked again or by several requests at once; unpaid, failed,
+      expired and refunded orders are a 409 and nothing is written; after a failed refund the
+      customer can ask again;
+    - `refund-worker.e2e-spec.ts`, with the real worker, a fake provider and Mailpit: the full
+      refund flow and its email; a repeated job or dead-letter job changes nothing; when retries
+      run out the order becomes `refund_failed` with one alert, and asking again refunds it.
 - **End-to-end (planned, Playwright):** one happy path: order → pay → confirmation email in Mailpit → refund.
 
 ## Known limitations

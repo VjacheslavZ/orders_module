@@ -36,6 +36,10 @@ export const ErrorCode = {
   ORDER_ALREADY_PAID: 'ORDER_ALREADY_PAID',
   /** 409: the payment window has closed; the order is (or is about to be) cancelled. */
   ORDER_EXPIRED: 'ORDER_EXPIRED',
+  /** 409: a refund was requested for an order that was never paid. */
+  ORDER_NOT_PAID: 'ORDER_NOT_PAID',
+  /** 409: the order has already been refunded. */
+  ORDER_ALREADY_REFUNDED: 'ORDER_ALREADY_REFUNDED',
 
   // Checkout (quote and create order). 422 = fix the request; 409 = may succeed later.
   /** 422: no customer with this email. */

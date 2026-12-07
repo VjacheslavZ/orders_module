@@ -14,5 +14,9 @@ export class PaymentsProcessor implements OnApplicationBootstrap {
     await this.queue.work(Queues.refundProcess, (job) =>
       this.payments.processRefund(job.data.orderId),
     );
+    // Retries exhausted: give up so the customer can ask for the refund again.
+    await this.queue.workDeadLetter(Queues.refundProcess, (job) =>
+      this.payments.failRefund(job.data.orderId),
+    );
   }
 }

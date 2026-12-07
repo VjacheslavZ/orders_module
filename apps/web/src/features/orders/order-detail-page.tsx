@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ErrorCode, type OrderDetailDto, type PaymentOutcome } from '@orders/shared'
 import { api, ApiError } from '@/lib/api'
 import { OrderTotals } from './order-totals'
+import { RefundPanel } from './refund-panel'
 import { StatusBadge } from './status-badge'
 
 export function OrderDetailPage() {
@@ -65,11 +66,6 @@ export function OrderDetailPage() {
       if (!error || error instanceof ApiError) attempt.current = null
     },
   })
-  const refund = useMutation({
-    mutationFn: () => api.refund(id),
-    onSuccess: onDone,
-    onError: (e) => toast.error(e.message),
-  })
 
   if (error) return <p className="text-destructive">{error.message}</p>
   if (!order) return <p className="text-muted-foreground">Loading…</p>
@@ -114,17 +110,13 @@ export function OrderDetailPage() {
               </div>
             </>
           )}
-          {order.availableActions.includes('refund') && (
-            <Button variant="destructive" disabled={refund.isPending} onClick={() => refund.mutate()}>
-              Request full refund
-            </Button>
-          )}
+          <RefundPanel order={order} onUpdated={onDone} refetch={refetch} />
           {order.paymentStatus === 'expired' && (
             <p className="text-sm text-muted-foreground">
               Not paid in time: the order was cancelled and its items and coupon were released.
             </p>
           )}
-          {order.availableActions.length === 0 && !windowClosed && order.paymentStatus !== 'expired' && (
+          {order.availableActions.length === 0 && !windowClosed && !explained(order.paymentStatus) && (
             <p className="text-sm text-muted-foreground">No actions available.</p>
           )}
           {order.paymentAttempts.length > 0 && (
@@ -159,6 +151,10 @@ function payErrorMessage(e: Error): [string, { description: string }?] {
       return [e.message]
   }
 }
+
+/** Statuses the actions card explains, so it need not say "No actions available". */
+const explained = (status: OrderDetailDto['paymentStatus']) =>
+  status === 'expired' || status === 'refund_pending' || status === 'refunded'
 
 const isUnpaid = (order: OrderDetailDto) => order.paymentStatus === 'pending' || order.paymentStatus === 'failed'
 
