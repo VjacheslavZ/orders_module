@@ -45,6 +45,8 @@ docker compose down -v                          # stop and delete the database a
 
 Simulation settings can be passed from the shell, e.g. `EMAIL_FAILURE_RATE=0.5 PAYMENT_WINDOW_SECONDS=60 docker compose up`.
 
+**Logs.** Each line written while handling a request carries its ID, e.g. `[HTTP] [req 3b1b…] POST /api/orders 201 34ms`. The ID is also sent back in the `X-Request-Id` response header, or taken from the client's header when it is safe to log. Each line written by a job carries its queue and job ID, e.g. `[job refund.process 00c5…] Job done in 19ms`. When a request queues a job, it logs `Queued <queue> job <id>`. To follow an order from the click to the email, search the API logs for the request ID, then the worker logs for the job ID. `LOG_FORMAT=json` writes one JSON object per line, with `requestId`, or `queue` and `jobId`, as fields.
+
 ### Without Docker for the apps
 
 ```bash
@@ -180,6 +182,7 @@ The brief leaves these points open; these are the choices made.
 | Integration test harness (Testcontainers, database per test file) | ✅ |
 | Integration tests for each flow (quote, order, expiry, payment, emails, refunds) | ✅ |
 | End-to-end browser test: order, pay, emails, refund (Playwright, desktop and phone) | ✅ |
+| Logs with request and job IDs (text or JSON); security headers; CORS allowlist | ✅ |
 
 Each stub lists its implementation steps in a `TODO` comment.
 
@@ -242,11 +245,11 @@ Each stub lists its implementation steps in a `TODO` comment.
 
 Needed before going live:
 
-- **Security:** authentication, orders scoped to the customer, rate limiting, CORS and security headers, secrets in a secret manager.
+- **Security:** authentication, orders scoped to the customer, rate limiting, secrets in a secret manager. Security headers are already set. CORS allows no other origin by default; list the real front-end origins in `CORS_ORIGINS` if they differ from the API's.
 - **Payments:** a real provider with signed webhooks as the source of truth for payment and refund status, plus reconciliation jobs.
 - **Database:** managed Postgres with HA and point-in-time recovery, PgBouncer, connection budgets for Prisma and pg-boss, `prisma migrate deploy` as a release step, pg-boss retention settings.
 - **Operations:** container images for the API and worker; autoscaling the API on traffic and the worker on queue depth; graceful shutdown (already enabled).
-- **Observability:** structured logs with request and job IDs, OpenTelemetry tracing, metrics and alerts (DLQ size, oldest job age, expiry lag, email failure rate).
+- **Observability:** JSON logs (`LOG_FORMAT=json`, already tagged with request and job IDs) shipped to a log store; OpenTelemetry tracing; metrics and alerts (DLQ size, oldest job age, expiry lag, email failure rate).
 - **Email:** a real provider behind `EmailSender`, sender domain set up (SPF/DKIM), bounce handling.
 - **CI/CD:** lint, type-check, unit and integration tests, migrations, staged rollout.
 

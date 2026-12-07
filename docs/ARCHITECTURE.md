@@ -56,7 +56,7 @@ flowchart LR
 | Refund provider | 🟡 **Simulated** in the refund worker (`REFUND_FAILURE_RATE`) | Provider refund API + webhook |
 | Email | 🟡 **Simulated**: SMTP to Mailpit (`localhost:8025`), `EMAIL_FAILURE_RATE` | SES / SendGrid / Postmark behind the same `EmailSender` port |
 | Authentication | ❌ Out of scope (customer identified by email) | Customer sessions / OIDC; orders scoped to the signed-in customer |
-| Observability | 🟡 Nest logs, `/api/health` | Structured logs, metrics (queue depth, DLQ size, job latency), tracing, alerts |
+| Observability | 🟡 Logs tagged with request and job IDs (text, or JSON with `LOG_FORMAT=json`), `/api/health` | JSON logs shipped to a log store, metrics (queue depth, DLQ size, job latency), tracing, alerts |
 | Web app | ✅ Vite dev server, proxies `/api` to the API | Static build on a CDN; `/api` routed by the load balancer |
 | Load balancer, CDN, secrets, CI/CD | ❌ Not needed locally | Required (see README, *Production readiness*) |
 
