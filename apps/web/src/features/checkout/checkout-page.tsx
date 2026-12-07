@@ -1,9 +1,10 @@
 import type { CreateOrderInput } from '@orders/shared'
 import { useMutation } from '@tanstack/react-query'
-import { Trash2Icon } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { ShoppingBasketIcon, Trash2Icon } from 'lucide-react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { EmptyState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -11,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { useCart } from '@/features/cart/cart-context'
 import { OrderTotals } from '@/features/orders/order-totals'
 import { api } from '@/lib/api'
+import { errorToast, fieldError } from '@/lib/errors'
 import { formatMoney } from '@/lib/money'
 
 export function CheckoutPage() {
@@ -33,27 +35,43 @@ export function CheckoutPage() {
     items: cart.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
   })
 
-  const quote = useMutation({ mutationFn: api.quote, onError: (e) => toast.error(e.message) })
+  // Errors about basket lines name the product: "Keyboard: Only 2 in stock".
+  const lineName = (order: CreateOrderInput) => (index: number) =>
+    cart.lines.find((l) => l.productId === order.items[index]?.productId)?.name
+  const onError = (e: Error, order: CreateOrderInput) => toast.error(...errorToast(e, { lineName: lineName(order) }))
+
+  const quote = useMutation({ mutationFn: api.quote, onError })
   const create = useMutation({
     mutationFn: (order: CreateOrderInput) => api.createOrder(order, idempotencyKeyFor(order)),
     onSuccess: (order) => {
       cart.clear()
       navigate(`/orders/${order.id}`)
     },
-    onError: (e) => toast.error(e.message),
+    onError,
   })
 
-  if (cart.lines.length === 0) return <p>Your basket is empty.</p>
+  if (cart.lines.length === 0) {
+    return (
+      <EmptyState icon={<ShoppingBasketIcon />} title="Your basket is empty" description="Add products from the shop to place an order.">
+        <Button asChild variant="outline">
+          <Link to="/">Go to the shop</Link>
+        </Button>
+      </EmptyState>
+    )
+  }
 
   // The summary is shown, and the order placed, only for exactly what was reviewed: any edit to
   // the basket, email or coupon hides it until the customer reviews again.
-  const reviewed =
-    quote.data && quote.variables && JSON.stringify(quote.variables) === JSON.stringify(input())
-      ? { quote: quote.data, input: quote.variables }
-      : null
+  const current = JSON.stringify(input())
+  const isCurrent = (order?: CreateOrderInput) => order !== undefined && JSON.stringify(order) === current
+  const reviewed = quote.data && isCurrent(quote.variables) ? { quote: quote.data, input: quote.variables! } : null
+  // Problems the server found with the fields, shown next to them until the field is edited.
+  const failed = [create, quote].find((m) => m.isError && isCurrent(m.variables))?.error ?? null
+  const problem = (path: string) => fieldError(failed, path)
 
   const onReview = (e: FormEvent) => {
     e.preventDefault()
+    create.reset()
     quote.mutate(input())
   }
 
@@ -64,45 +82,70 @@ export function CheckoutPage() {
           <CardTitle>Basket</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {cart.lines.map((l) => (
-            <div key={l.productId} className="flex items-center justify-between gap-2">
-              <span className="truncate">{l.name}</span>
-              <div className="flex items-center gap-2">
-                <Input
-                  type="number"
-                  min={0}
-                  className="w-20"
-                  value={l.quantity}
-                  onChange={(e) => cart.setQuantity(l.productId, Number(e.target.value))}
-                />
-                <span className="w-24 text-right text-sm">
-                  {formatMoney(l.unitPriceNet * l.quantity, cart.currency)}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Remove ${l.name}`}
-                  title="Remove"
-                  className="text-muted-foreground hover:text-destructive"
-                  onClick={() => cart.remove(l.productId)}
-                >
-                  <Trash2Icon />
-                </Button>
+          {cart.lines.map((l, i) => {
+            const lineProblem = problem(`items.${i}.productId`) ?? problem(`items.${i}.quantity`)
+            return (
+              <div key={l.productId} className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate">{l.name}</div>
+                  {lineProblem && <FieldProblem id={`line-${i}-problem`}>{lineProblem}</FieldProblem>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number"
+                    min={0}
+                    className="w-20"
+                    aria-label={`Quantity of ${l.name}`}
+                    aria-invalid={lineProblem ? true : undefined}
+                    aria-describedby={lineProblem ? `line-${i}-problem` : undefined}
+                    value={l.quantity}
+                    onChange={(e) => cart.setQuantity(l.productId, Number(e.target.value))}
+                  />
+                  <span className="w-24 text-right text-sm">
+                    {formatMoney(l.unitPriceNet * l.quantity, cart.currency)}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Remove ${l.name}`}
+                    title="Remove"
+                    className="text-muted-foreground hover:text-destructive"
+                    onClick={() => cart.remove(l.productId)}
+                  >
+                    <Trash2Icon />
+                  </Button>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
           <form onSubmit={onReview} className="space-y-3 pt-4">
             <div className="space-y-1">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input
+                id="email"
+                type="email"
+                required
+                aria-invalid={problem('email') ? true : undefined}
+                aria-describedby={problem('email') ? 'email-problem' : undefined}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              {problem('email') && <FieldProblem id="email-problem">{problem('email')}</FieldProblem>}
             </div>
             <div className="space-y-1">
               <Label htmlFor="coupon">Coupon (optional)</Label>
-              <Input id="coupon" value={couponCode} onChange={(e) => setCouponCode(e.target.value.toUpperCase())} />
+              <Input
+                id="coupon"
+                aria-invalid={problem('couponCode') ? true : undefined}
+                aria-describedby={problem('couponCode') ? 'coupon-problem' : undefined}
+                value={couponCode}
+                onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+              />
+              {problem('couponCode') && <FieldProblem id="coupon-problem">{problem('couponCode')}</FieldProblem>}
             </div>
             <Button type="submit" variant="outline" disabled={quote.isPending}>
-              Review order
+              {quote.isPending ? 'Reviewing…' : 'Review order'}
             </Button>
           </form>
         </CardContent>
@@ -116,11 +159,19 @@ export function CheckoutPage() {
           <CardContent className="space-y-4">
             <OrderTotals order={reviewed.quote} />
             <Button className="w-full" disabled={create.isPending} onClick={() => create.mutate(reviewed.input)}>
-              Place order
+              {create.isPending ? 'Placing order…' : 'Place order'}
             </Button>
           </CardContent>
         </Card>
       )}
     </div>
+  )
+}
+
+function FieldProblem({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} className="text-xs text-destructive">
+      {children}
+    </p>
   )
 }
