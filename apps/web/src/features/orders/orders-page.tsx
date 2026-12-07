@@ -14,6 +14,10 @@ import { StatusBadge } from './status-badge'
 export function OrdersPage() {
   const [params, setParams] = useSearchParams()
   const email = params.get('email') ?? ''
+  const filterBy = (value: string) => {
+    const next = value.trim()
+    if (next !== email) setParams(next ? { email: next } : {})
+  }
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['orders', email],
     queryFn: () => api.orders(email || undefined),
@@ -24,15 +28,27 @@ export function OrdersPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Orders</h1>
-        <Input
-          // Remounts with the URL, so "Clear filter" empties the field too.
-          key={email}
+        {/* Applies on Enter (the phone keyboard's search key) and when the field loses focus. */}
+        <form
+          role="search"
           className="w-full sm:max-w-xs"
-          placeholder="Filter by email"
-          aria-label="Filter by email"
-          defaultValue={email}
-          onBlur={(e) => setParams(e.target.value ? { email: e.target.value } : {})}
-        />
+          onSubmit={(e) => {
+            e.preventDefault()
+            filterBy(new FormData(e.currentTarget).get('email')?.toString() ?? '')
+          }}
+        >
+          <Input
+            // Remounts with the URL, so "Clear filter" empties the field too.
+            key={email}
+            name="email"
+            type="search"
+            enterKeyHint="search"
+            placeholder="Filter by email"
+            aria-label="Filter by email"
+            defaultValue={email}
+            onBlur={(e) => filterBy(e.target.value)}
+          />
+        </form>
       </div>
       {error && (data ? <StaleDataNotice error={error} /> : <ErrorState error={error} onRetry={refetch} />)}
       {isLoading && (

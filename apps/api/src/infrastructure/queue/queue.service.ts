@@ -17,6 +17,7 @@ import {
   type UpdateOptions,
 } from 'pg-boss';
 import type { Env } from '../../config/env.js';
+import { setJobLogContext } from '../logging/log-context.js';
 import type { TxHost } from '../transactions/tx.js';
 import { QUEUE_DEFINITIONS, SCHEDULES } from './queue.definitions.js';
 
@@ -75,6 +76,8 @@ export class QueueService implements OnModuleInit, OnApplicationShutdown {
   /**
    * Enqueue a job. Inside a `@Transactional()` method the job is written in the
    * same Prisma transaction, so it exists if and only if the business change commits.
+   * Logs the job ID: in a request, that line also carries the request ID, which ties
+   * the request to the job's own log lines in the worker.
    */
   async send<Q extends QueueName>(
     queue: Q,
@@ -84,7 +87,16 @@ export class QueueService implements OnModuleInit, OnApplicationShutdown {
     const db = this.txHost.isTransactionActive()
       ? fromPrisma(this.txHost.tx)
       : undefined;
-    return this.boss.send(queue, data, { ...options, ...(db && { db }) });
+    const id = await this.boss.send(queue, data, {
+      ...options,
+      ...(db && { db }),
+    });
+    this.logger.log(
+      id
+        ? `Queued ${queue} job ${id}`
+        : `Did not queue ${queue}: a job with its singleton key exists`,
+    );
+    return id;
   }
 
   /**
@@ -104,12 +116,16 @@ export class QueueService implements OnModuleInit, OnApplicationShutdown {
       ...options,
       ...(db && { db }),
     });
+    this.logger.log(
+      `${inserted > 0 ? 'Queued' : 'Updated the queued'} ${queue} job for ${options.singletonKey}`,
+    );
     return { inserted: inserted > 0 };
   }
 
   /**
    * Consume a queue. Each job runs in its own CLS context so handlers can use
-   * `@Transactional()`. Handlers must be idempotent: delivery is at-least-once.
+   * `@Transactional()`, and every line it logs carries the queue and job ID.
+   * Handlers must be idempotent: delivery is at-least-once.
    */
   async work<Q extends QueueName>(
     queue: Q,
@@ -142,7 +158,23 @@ export class QueueService implements OnModuleInit, OnApplicationShutdown {
       { batchSize: 1, localConcurrency: options.localConcurrency ?? 1 },
       async (jobs) => {
         for (const job of jobs) {
-          await this.cls.run(() => handler(job));
+          await this.cls.run(async () => {
+            setJobLogContext(this.cls, queue, job.id);
+            const started = performance.now();
+            const elapsed = () =>
+              `${Math.round(performance.now() - started)}ms`;
+            this.logger.log('Job started');
+            try {
+              await handler(job);
+            } catch (error) {
+              // pg-boss retries it, or moves it to the dead-letter queue when out of retries.
+              this.logger.warn(
+                `Job failed after ${elapsed()}: ${error instanceof Error ? error.message : String(error)}`,
+              );
+              throw error;
+            }
+            this.logger.log(`Job done in ${elapsed()}`);
+          });
         }
       },
     );

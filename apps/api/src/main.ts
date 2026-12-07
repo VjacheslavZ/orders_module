@@ -3,11 +3,15 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
 import type { Env } from './config/env.js';
+import { AppLogger } from './infrastructure/logging/app-logger.js';
 
 async function bootstrap() {
-  const app = configureApp(await NestFactory.create(AppModule));
+  // Logs from startup are held until the app logger (format from the config) is set.
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const config = app.get(ConfigService<Env, true>);
+  app.useLogger(new AppLogger(config.get('LOG_FORMAT', { infer: true })));
+  configureApp(app);
   app.enableShutdownHooks();
-  const port = app.get(ConfigService<Env, true>).get('PORT', { infer: true });
-  await app.listen(port);
+  await app.listen(config.get('PORT', { infer: true }));
 }
 await bootstrap();

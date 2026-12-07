@@ -8,7 +8,19 @@ An Orders module for a small e-commerce system: customers browse products, creat
 
 Architecture details, diagrams and flows: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
-> **Status: scaffold.** Infrastructure, data model, seed data, module wiring, read endpoints, the pricing engine and the UI are in place. The write flows (create order, pay, expire, refund, emails) are stubbed and return `501`; see [Implementation status](#implementation-status).
+> **Status:** every flow in the brief works end to end: an order with a coupon and VAT, simulated payment, expiry after 10 minutes, the confirmation email with retries, and a full refund. See [Implementation status](#implementation-status).
+
+## Screenshots
+
+| Shop | Checkout: a category coupon and VAT |
+|---|---|
+| ![Shop](docs/screenshots/shop.png) | ![Checkout](docs/screenshots/checkout.png) |
+| **Order awaiting payment, with the time left** | **Paid after a failed attempt** |
+| ![Order awaiting payment](docs/screenshots/order-awaiting-payment.png) | ![Paid order](docs/screenshots/order-paid.png) |
+| **Orders list** | **Confirmation email (Mailpit)** |
+| ![Orders list](docs/screenshots/orders.png) | ![Confirmation email](docs/screenshots/confirmation-email.png) |
+| **Phone: the order after its refund** | |
+| ![Refunded order on a phone](docs/screenshots/phone-order-refunded.png) | |
 
 ---
 
@@ -44,6 +56,8 @@ docker compose down -v                          # stop and delete the database a
 ```
 
 Simulation settings can be passed from the shell, e.g. `EMAIL_FAILURE_RATE=0.5 PAYMENT_WINDOW_SECONDS=60 docker compose up`.
+
+**Logs.** Each line written while handling a request carries its ID, e.g. `[HTTP] [req 3b1b…] POST /api/orders 201 34ms`. The ID is also sent back in the `X-Request-Id` response header, or taken from the client's header when it is safe to log. Each line written by a job carries its queue and job ID, e.g. `[job refund.process 00c5…] Job done in 19ms`. When a request queues a job, it logs `Queued <queue> job <id>`. To follow an order from the click to the email, search the API logs for the request ID, then the worker logs for the job ID. `LOG_FORMAT=json` writes one JSON object per line, with `requestId`, or `queue` and `jobId`, as fields.
 
 ### Without Docker for the apps
 
@@ -180,8 +194,7 @@ The brief leaves these points open; these are the choices made.
 | Integration test harness (Testcontainers, database per test file) | ✅ |
 | Integration tests for each flow (quote, order, expiry, payment, emails, refunds) | ✅ |
 | End-to-end browser test: order, pay, emails, refund (Playwright, desktop and phone) | ✅ |
-
-Each stub lists its implementation steps in a `TODO` comment.
+| Logs with request and job IDs (text or JSON); security headers; CORS allowlist | ✅ |
 
 ## Testing approach
 
@@ -190,7 +203,7 @@ Each stub lists its implementation steps in a `TODO` comment.
   - One Postgres container per run. Migrations and the seed run once into a template database.
   - Each test file gets its own copy of it, so files run in parallel and always start from the seed data.
   - Tests call the real Nest app (`test/support/test-app.ts`) over HTTP; nothing is mocked.
-  - Covered so far: quote pricing and every checkout rejection; placing an order; idempotent replays.
+  - Covered: quote pricing and every checkout rejection; placing an order; idempotent replays.
   - Concurrency (`create-order-concurrency.e2e-spec.ts`):
     - bursts of orders racing for the last item and for one coupon;
     - forced interleavings: the test holds a row lock until the request is blocked on it, so the
@@ -237,26 +250,71 @@ Each stub lists its implementation steps in a `TODO` comment.
 - Payment, refund and email providers are simulated.
 - The queue shares the main database (see the trade-offs in ARCHITECTURE.md).
 - Single currency per customer; no currency conversion. Standard VAT rate only.
+- An unpaid order holds its stock for up to 10 minutes, and without authentication anyone who knows a customer's email can place orders that hold it. A cancel action, one unpaid order per customer (a partial unique index) and rate limiting would close this.
 
 ## Production readiness
 
 Needed before going live:
 
-- **Security:** authentication, orders scoped to the customer, rate limiting, CORS and security headers, secrets in a secret manager.
+- **Security:** authentication, orders scoped to the customer, rate limiting, secrets in a secret manager. Security headers are already set. CORS allows no other origin by default; list the real front-end origins in `CORS_ORIGINS` if they differ from the API's.
 - **Payments:** a real provider with signed webhooks as the source of truth for payment and refund status, plus reconciliation jobs.
 - **Database:** managed Postgres with HA and point-in-time recovery, PgBouncer, connection budgets for Prisma and pg-boss, `prisma migrate deploy` as a release step, pg-boss retention settings.
 - **Operations:** container images for the API and worker; autoscaling the API on traffic and the worker on queue depth; graceful shutdown (already enabled).
-- **Observability:** structured logs with request and job IDs, OpenTelemetry tracing, metrics and alerts (DLQ size, oldest job age, expiry lag, email failure rate).
+- **Observability:** JSON logs (`LOG_FORMAT=json`, already tagged with request and job IDs) shipped to a log store; OpenTelemetry tracing; metrics and alerts (DLQ size, oldest job age, expiry lag, email failure rate).
+- **Scaling reads:** the catalogue is read far more often than it changes, so it can be cached (HTTP or CDN cache first, then Redis) and served from read replicas. Stock is never decided from a cache: only the atomic update in the primary database can sell an item.
 - **Email:** a real provider behind `EmailSender`, sender domain set up (SPF/DKIM), bounce handling.
 - **CI/CD:** lint, type-check, unit and integration tests, migrations, staged rollout.
 
 ## AI-assisted development
 
-AI (Claude Code) was used to:
+I built the project with Claude Code. It analysed, proposed and wrote code; I set the direction, made the decisions and reviewed each step before it was committed.
 
-- analyse the brief and pick out missing requirements;
-- compare architecture options (Redis + BullMQ vs. pg-boss, Fastify vs. NestJS, Drizzle vs. Prisma);
-- check current library APIs against their documentation;
-- scaffold the monorepo.
+**How the work was organised**
 
-All decisions were reviewed and some were changed. For example, I replaced BullMQ with pg-boss to get transactional job creation, and chose Prisma for familiarity. Representative prompts and conversation excerpts will be added here.
+- **Planning.** Claude analysed the brief, listed the open questions and drafted the phases in [docs/PLAN.md](docs/PLAN.md); I changed the order and the rules.
+- **Rules that every session reads.** [AGENTS.md](AGENTS.md) holds the workflow: a branch per phase, one commit per step with its tests, and lint, type checks and tests before each commit. [apps/api/AGENTS.md](apps/api/AGENTS.md) holds the backend rules: transactions, compare-and-set status changes, error types and logging.
+- **Implementation.** One step per prompt, e.g. "pr merged. lets start phase 5 in new branch, implement 5.1", then "commit and start 5.2". Each phase became a pull request that CI had to pass before I merged it.
+- **Research.** Library APIs were checked against current documentation (Context7) rather than the model's memory, e.g. pg-boss's transactional `send` and NestJS 12's built-in security headers.
+- **Validation.** Besides the automated tests, Claude drove the running app in a browser (Playwright) after UI changes, at desktop and phone sizes. For important safeguards it removed the guarding code and checked that a test then failed.
+- **Review.** In a separate session I questioned the design against the brief (assumptions, edge cases) and brought the conclusions back.
+
+**Examples.** Prompts are quoted with typos fixed; the ones marked *(translated)* were written in Russian.
+
+1. **Choosing the stack: I changed the proposal.**
+   > "Based on the technical requirements, make an architecture and a stack of technologies."
+
+   Claude proposed Fastify, Drizzle, Redis + BullMQ with a transactional outbox, and Mantine. I replied:
+   > "Instead of Redis and BullMQ we have to use pg-boss. It allows us to keep the system simple and avoid invalidation. Pros and cons? And instead of Mantine use Tailwind CSS + shadcn."
+   >
+   > "Instead of Fastify we will use NestJS, with modules like orders, payments, notifications. Use Prisma ORM, I know it better than Drizzle."
+
+   It weighed pg-boss's gains (jobs commit in the same transaction as the order, so no outbox is needed; Postgres is the only stateful component) against its costs (load on the main database, polling delay, no separate scaling). Those trade-offs and the upgrade path are now in [ARCHITECTURE.md §9](docs/ARCHITECTURE.md#9-why-pg-boss-instead-of-redis--bullmq).
+
+2. **Research: a cache was considered and not added.**
+   > "Does it make sense to use a cache to fetch and store popular products and their stock?" *(translated)*
+
+   The answer: stock must never be decided from a cache, or two customers can buy the last item; only the atomic update in the database decides. Catalogue data could be cached, but the data set is tiny, an in-process cache differs between instances, and a shared cache means Redis and invalidation again. So there is no cache; TanStack Query caches on the client, and the path for scale is under [Production readiness](#production-readiness).
+
+3. **Planning: CI moved to the start.** Claude's first plan put CI in the last phase. I asked: "Phase 1 should also include the CI process: make a file for GitHub Actions" and "All phases should be developed in new branches, add this rule". From phase 1 on, every change reached `main` through a pull request with green checks, and `main` is protected.
+
+4. **Implementation: changing ID types without losing data.**
+   > "The customers table's id column should be uuid, not text."
+
+   Instead of Prisma's generated migration, which would have dropped and recreated the columns, Claude wrote the migration by hand: existing UUIDs are kept and other values are mapped to fixed UUIDs, so references still match. It rehearsed the migration on a copy of my local database containing a full order, then checked for schema drift. Testing the live API afterwards showed that a malformed ID in the URL now caused a 500, so it added validation that returns a 400 naming the field.
+
+5. **Review: edge cases asked as questions.**
+   > "If a coupon expires after it is applied but before the order is confirmed, what happens?"
+
+   Claude traced it through the code. Placing the order runs every check again in its transaction. If the coupon expires during the request itself, the conditional reservation fails and the transaction rolls back with `COUPON_EXPIRED`. Once the order is placed, its price is fixed. Similar questions (reusing a coupon held by an unpaid order, stock after a refund) checked the [business assumptions](#business-assumptions) against the code.
+
+6. **Review: stock held by unpaid orders.**
+   > "Stock is reserved when the order is created. If the order is never paid, another customer can't buy the item for 10 minutes. How should we handle this?" *(translated)*
+
+   It argued for keeping the reservation: reserving at payment time would move the conflict to after the customer has paid, which means refunding them. It also pointed out that without authentication one person could hold stock with repeated orders, and suggested a cancel action, one unpaid order per customer and rate limiting. I kept the 10-minute reservation and recorded the rest under [Known limitations](#known-limitations).
+
+7. **Review: Claude disagreed with me.**
+   > "Do we need checks like CORS? By the brief this looks like a microservice that talks to another one in a private network." *(translated)*
+
+   It disagreed: in our architecture the shop calls the API from the customer's browser, so the API is public, and CORS is a browser rule that relaxes the same-origin policy rather than something that protects the server. So the API allows no other origin by default, allows the ones listed in `CORS_ORIGINS`, and rate limiting and authentication are listed for production.
+
+8. **Correcting issues: a bug found by checking the tests.** While adding request IDs to the logs, Claude removed the line that tags the per-request log line, and no test failed. The test it then wrote for CORS preflight requests showed that preflights got no request ID and no log line, because CORS answered them before the logging middleware ran. The middleware order was fixed and the test kept.

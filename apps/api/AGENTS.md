@@ -33,6 +33,9 @@ NestJS 12 (ESM only): relative imports end in `.js`, use `import.meta.dirname` i
 - Job handlers are at-least-once and must be idempotent.
 - No external calls (email, payment provider) inside a database transaction.
 - Money is integer minor units.
+- Logging: `new Logger(ClassName.name)`. The app logger (`src/infrastructure/logging/`) adds the
+  request ID or the job's queue and ID to every line, so never pass them by hand. Jobs log their own
+  start, end and failure (`QueueService`).
 - Errors: throw `AppError` subclasses (`src/common/errors/app-error.ts`), not Nest HTTP exceptions:
   `NotFoundError` 404 only for the resource in the URL; `ConflictError` 409 (conflicts with the
   current state, retry may differ); `BusinessRuleError` 422 (breaks a rule, including unknown
