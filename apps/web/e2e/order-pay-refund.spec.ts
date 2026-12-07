@@ -13,7 +13,7 @@ const BACKGROUND = { timeout: 30_000 }
 test('a customer orders, pays, gets the confirmation email and is refunded', async ({ page, request }) => {
   await test.step('add a product to the basket', async () => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'UK · GBP' }).click()
+    await page.getByRole('button', { name: 'GB', exact: true }).click()
     await page.locator('[data-slot="card"]', { hasText: PRODUCT }).getByRole('button', { name: 'Add to basket' }).click()
     await page.getByRole('link', { name: 'Basket (1)' }).click()
   })

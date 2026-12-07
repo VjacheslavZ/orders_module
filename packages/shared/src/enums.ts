@@ -51,7 +51,10 @@ export const VAT_RATE_BPS: Record<Country, number> = {
   IE: 2300,
 };
 
-/** Country -> currency the customer pays in (mirrors customer.orderCurrency). */
+/**
+ * Country -> its usual currency. The shop shows prices for a chosen delivery country in this
+ * currency; an order is always priced in the customer's own `orderCurrency`.
+ */
 export const COUNTRY_CURRENCY: Record<Country, Currency> = {
   GB: 'GBP',
   IE: 'EUR',

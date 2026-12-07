@@ -20,7 +20,7 @@ describe('GET /api/products', () => {
     return new Map(products.map((p) => [p.id, p]));
   };
 
-  it('lists every product with GBP prices by default', async () => {
+  it('lists every product for UK delivery by default: GBP, including 20% VAT', async () => {
     const products = await list();
 
     expect(products.size).toBe(7);
@@ -29,34 +29,44 @@ describe('GET /api/products', () => {
       name: expect.any(String),
       shortDescription: expect.any(String),
       category: 'furniture',
-      unitPriceNet: 24_999,
+      deliveryCountry: 'GB',
       currency: 'GBP',
+      vatRateBps: 2_000,
+      unitPriceNet: 24_999,
+      unitPriceGross: 29_999, // + 4999.8 VAT, rounded half up
       available: true,
     });
   });
 
-  it('prices in the requested currency; a product without that price is unavailable', async () => {
-    const gbp = await list('?currency=GBP');
-    expect(gbp.get(PRODUCT.headphones)).toMatchObject({
+  it('prices for the requested delivery country; a product without a price in its currency is unavailable', async () => {
+    const gb = await list('?country=GB');
+    expect(gb.get(PRODUCT.headphones)).toMatchObject({
       unitPriceNet: 7_999,
+      unitPriceGross: 9_599,
       available: true,
     });
-    expect(gbp.get(PRODUCT.tableLamp)).toMatchObject({
+    expect(gb.get(PRODUCT.tableLamp)).toMatchObject({
       unitPriceNet: null,
+      unitPriceGross: null,
       available: false,
     });
 
-    const eur = await list('?currency=EUR');
-    expect(eur.get(PRODUCT.oakDesk)).toMatchObject({
-      unitPriceNet: 28_999,
+    const ie = await list('?country=IE');
+    expect(ie.get(PRODUCT.oakDesk)).toMatchObject({
+      deliveryCountry: 'IE',
       currency: 'EUR',
+      vatRateBps: 2_300,
+      unitPriceNet: 28_999,
+      unitPriceGross: 35_669, // + 6669.77 VAT
     });
-    expect(eur.get(PRODUCT.headphones)).toMatchObject({
+    expect(ie.get(PRODUCT.headphones)).toMatchObject({
       unitPriceNet: null,
+      unitPriceGross: null,
       available: false,
     });
-    expect(eur.get(PRODUCT.tableLamp)).toMatchObject({
+    expect(ie.get(PRODUCT.tableLamp)).toMatchObject({
       unitPriceNet: 3_999,
+      unitPriceGross: 4_919,
       category: null,
       available: true,
     });
@@ -69,7 +79,7 @@ describe('GET /api/products', () => {
     expect(products.get(PRODUCT.monitor)?.available).toBe(false);
   });
 
-  it('rejects an unsupported currency', async () => {
-    await request(t.http).get('/api/products?currency=USD').expect(400);
+  it('rejects an unsupported delivery country', async () => {
+    await request(t.http).get('/api/products?country=FR').expect(400);
   });
 });

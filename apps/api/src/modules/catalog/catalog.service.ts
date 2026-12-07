@@ -1,6 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
-import type { Currency, ProductDto } from '@orders/shared';
+import {
+  COUNTRY_CURRENCY,
+  VAT_RATE_BPS,
+  vatOn,
+  type Country,
+  type Currency,
+  type ProductDto,
+} from '@orders/shared';
 import type { Product } from '../../generated/prisma/client.js';
 import type { TxHost } from '../../infrastructure/transactions/tx.js';
 
@@ -9,11 +16,11 @@ import type { TxHost } from '../../infrastructure/transactions/tx.js';
 export class CatalogService {
   constructor(@Inject(TransactionHost) private readonly txHost: TxHost) {}
 
-  async list(currency: Currency): Promise<ProductDto[]> {
+  async list(deliveryCountry: Country): Promise<ProductDto[]> {
     const products = await this.txHost.tx.product.findMany({
       orderBy: { name: 'asc' },
     });
-    return products.map((p) => toProductDto(p, currency));
+    return products.map((p) => toProductDto(p, deliveryCountry));
   }
 
   findMany(ids: string[]) {
@@ -49,15 +56,30 @@ export class CatalogService {
 export const priceIn = (product: Product, currency: Currency): number | null =>
   currency === 'GBP' ? product.priceGbpMinor : product.priceEurMinor;
 
-export function toProductDto(product: Product, currency: Currency): ProductDto {
+/**
+ * A product as the shop shows it for a delivery country: in that country's currency and
+ * including its VAT. Orders are still priced for the customer's own account (see quote).
+ */
+export function toProductDto(
+  product: Product,
+  deliveryCountry: Country,
+): ProductDto {
+  const currency = COUNTRY_CURRENCY[deliveryCountry];
+  const vatRateBps = VAT_RATE_BPS[deliveryCountry];
   const unitPriceNet = priceIn(product, currency);
   return {
     id: product.id,
     name: product.name,
     shortDescription: product.shortDescription,
     category: product.category,
-    unitPriceNet,
+    deliveryCountry,
     currency,
+    vatRateBps,
+    unitPriceNet,
+    unitPriceGross:
+      unitPriceNet === null
+        ? null
+        : unitPriceNet + vatOn(unitPriceNet, vatRateBps),
     available:
       unitPriceNet !== null &&
       (product.inStock > 0 || product.allowSellingWhenOutOfStock),

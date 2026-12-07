@@ -1,7 +1,6 @@
-import { VAT_RATE_BPS } from '@orders/shared';
+import { mulDivHalfUp, VAT_RATE_BPS, vatOn } from '@orders/shared';
 import {
   CouponNotApplicableError,
-  mulDivHalfUp,
   priceOrder,
   type PricingLineInput,
 } from './pricing.js';
@@ -95,5 +94,13 @@ describe('mulDivHalfUp', () => {
     expect(mulDivHalfUp(5, 1, 10)).toBe(1); // 0.5 -> 1
     expect(mulDivHalfUp(4, 1, 10)).toBe(0); // 0.4 -> 0
     expect(mulDivHalfUp(2_697, 10, 100)).toBe(270); // 269.7 -> 270
+  });
+});
+
+describe('vatOn', () => {
+  it('applies the country rate, rounded half up', () => {
+    expect(vatOn(24_999, VAT_RATE_BPS.GB)).toBe(5_000); // 4999.8
+    expect(vatOn(28_999, VAT_RATE_BPS.IE)).toBe(6_670); // 6669.77
+    expect(vatOn(0, VAT_RATE_BPS.IE)).toBe(0);
   });
 });

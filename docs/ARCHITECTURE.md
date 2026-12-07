@@ -78,7 +78,7 @@ flowchart LR
 
 | Module | Owns (tables) | HTTP | Consumes jobs |
 |---|---|---|---|
-| `catalog` *(existing)* | `products` | `GET /api/products?currency=` | – |
+| `catalog` *(existing)* | `products` | `GET /api/products?country=` (prices incl. that country's VAT) | – |
 | `customers` *(existing)* | `customers`, `customer_coupons` | – | – |
 | `orders` | `orders`, `order_items` | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:id` | `order.expire`, `order.expire-sweep` |
 | `payments` | `payment_attempts`, `refunds` | `POST /api/orders/:id/payments`, `POST /api/orders/:id/refund` | `refund.process` |

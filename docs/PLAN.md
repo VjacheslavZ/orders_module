@@ -99,3 +99,7 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 - [x] **8.1** Logs with request IDs and job IDs; CORS and Helmet security headers
 - [x] **8.2** README: update the implementation status table, add the AI usage examples (prompts and the decisions that were changed), add screenshots
 - [x] **8.3** Final pass: run `pnpm db:reset` and the full manual walkthrough, review against the brief's checklist, tag the release
+
+## Phase 9: Follow-ups
+
+- [x] **9.1** Shop prices for a delivery country: a "Delivery country: GB / IE" selector instead of the currency one, prices including that country's VAT in the shop and the basket, and checkout repricing the basket for a customer from the other country

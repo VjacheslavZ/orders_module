@@ -161,6 +161,7 @@ The brief leaves these points open; these are the choices made.
 1. **Currency and VAT country.** The order currency is the customer's `orderCurrency`; the VAT country is their `deliveryCountry`.
 2. **VAT rates.** Standard rates: **GB 20%**, **IE 23%**. The rate is stored on each order.
 3. **Products without a price** in the customer's currency cannot be ordered by that customer.
+   **Shop prices.** Visitors are anonymous until checkout, so the shop asks for the delivery country (GB → GBP, IE → EUR) and shows prices **including** that country's VAT. The order is always priced for the customer's account: if their country or currency differs, checkout simply recalculates, says so, and switches the shop to their country.
 4. **Calculation order.** The discount is applied to the net price, and VAT is calculated on the discounted amount. Rounding is half-up, per line, so lines always add up to the totals.
 5. **Coupon scope.** A coupon with a category discounts only lines in that category. A coupon with `category: null` discounts every line. A coupon that matches no line is rejected.
 6. **Coupon use.** One coupon per order. It must belong to the ordering customer and not be expired. Coupons are **single-use**: reserved when the order is created, released if the order expires, and redeemed on payment.
@@ -232,11 +233,14 @@ The brief leaves these points open; these are the choices made.
       refund flow and its email; a repeated job or dead-letter job changes nothing; when retries
       run out the order becomes `refund_failed` with one alert, and asking again refunds it.
 - **End-to-end (Playwright), `pnpm --filter web test:e2e`:**
-  - One test, [`apps/web/e2e/order-pay-refund.spec.ts`](apps/web/e2e/order-pay-refund.spec.ts), drives the
+  - [`apps/web/e2e/order-pay-refund.spec.ts`](apps/web/e2e/order-pay-refund.spec.ts) drives the
     whole running stack in Chromium: add a product, review and place the order, pay, check the
     confirmation email in Mailpit, request a refund, watch it go from pending to refunded, and
     check the refund email.
-  - It runs twice, at a desktop size and at a phone size (Pixel 7).
+  - [`apps/web/e2e/delivery-country.spec.ts`](apps/web/e2e/delivery-country.spec.ts): the shop
+    shows VAT-inclusive prices for the chosen delivery country, and checkout reprices the basket
+    for a customer from the other country and says so.
+  - Each test runs twice, at a desktop size and at a phone size (Pixel 7).
   - It needs the stack running with its defaults (`docker compose up`, no failure rates), plus
     the browser, installed once with `pnpm --filter web exec playwright install chromium`. It uses
     the seed data and creates a new order each run, so it can run again on the same database.
