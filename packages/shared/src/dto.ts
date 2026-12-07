@@ -14,9 +14,15 @@ export interface ProductDto {
   name: string;
   shortDescription: string;
   category: ProductCategory | null;
-  /** Net (ex-VAT) price in the requested currency; null = not sold in it. */
-  unitPriceNet: MinorUnits | null;
+  /** The delivery country the prices are shown for. */
+  deliveryCountry: Country;
+  /** That country's currency and standard VAT rate. */
   currency: Currency;
+  vatRateBps: number;
+  /** Net (ex-VAT) price in that currency; null = not sold in it. */
+  unitPriceNet: MinorUnits | null;
+  /** The same price including that country's VAT; null = not sold in it. */
+  unitPriceGross: MinorUnits | null;
   available: boolean;
 }
 

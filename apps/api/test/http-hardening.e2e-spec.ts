@@ -55,10 +55,10 @@ describe('HTTP hardening', () => {
   describe('request IDs', () => {
     it('gives every request its own ID and sends it back', async () => {
       const first = await request(t.http)
-        .get('/api/products?currency=GBP')
+        .get('/api/products?country=GB')
         .expect(200);
       const second = await request(t.http)
-        .get('/api/products?currency=GBP')
+        .get('/api/products?country=GB')
         .expect(200);
 
       expect(first.headers['x-request-id']).toMatch(UUID);
@@ -70,7 +70,7 @@ describe('HTTP hardening', () => {
 
     it("keeps the client's ID when it is safe to log", async () => {
       const res = await request(t.http)
-        .get('/api/products?currency=GBP')
+        .get('/api/products?country=GB')
         .set('X-Request-Id', 'trace-42.a:b')
         .expect(200);
 
@@ -79,7 +79,7 @@ describe('HTTP hardening', () => {
 
     it("replaces a client's ID that is not", async () => {
       const res = await request(t.http)
-        .get('/api/products?currency=GBP')
+        .get('/api/products?country=GB')
         .set('X-Request-Id', `${'a'.repeat(200)}`)
         .expect(200);
 
@@ -145,9 +145,9 @@ describe('HTTP hardening', () => {
 
   describe('security headers', () => {
     it.each([
-      ['a normal response', '/api/products?currency=GBP', 200],
+      ['a normal response', '/api/products?country=GB', 200],
       ['a 404', '/api/no-such-route', 404],
-      ['a validation error', '/api/products?currency=XYZ', 400],
+      ['a validation error', '/api/products?country=XX', 400],
     ])('are set on %s', async (_, path, status) => {
       const res = await request(t.http).get(path).expect(status);
 
@@ -186,7 +186,7 @@ describe('HTTP hardening', () => {
       ).toContain(IDEMPOTENCY_KEY_HEADER);
 
       const res = await request(t.http)
-        .get('/api/products?currency=GBP')
+        .get('/api/products?country=GB')
         .set('Origin', ALLOWED_ORIGIN)
         .expect(200);
       expect(res.headers['access-control-allow-origin']).toBe(ALLOWED_ORIGIN);
@@ -200,7 +200,7 @@ describe('HTTP hardening', () => {
         .set('Origin', 'https://evil.example.test')
         .set('Access-Control-Request-Method', 'POST');
       const res = await request(t.http)
-        .get('/api/products?currency=GBP')
+        .get('/api/products?country=GB')
         .set('Origin', 'https://evil.example.test');
 
       expect(preflight.headers).not.toHaveProperty(

@@ -2,8 +2,8 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   type ApiErrorBody,
   type ApiErrorDetail,
+  type Country,
   type CreateOrderInput,
-  type Currency,
   type OrderDetailDto,
   type OrderSummaryDto,
   type Page,
@@ -46,8 +46,8 @@ const post = <T>(path: string, data: unknown, idempotencyKey?: string) =>
   })
 
 export const api = {
-  products: (currency: Currency) =>
-    request<ProductDto[]>(`/products?currency=${currency}`),
+  products: (country: Country) =>
+    request<ProductDto[]>(`/products?country=${country}`),
   quote: (input: CreateOrderInput) => post<QuoteDto>('/orders/quote', input),
   createOrder: (input: CreateOrderInput, idempotencyKey: string) =>
     post<OrderDetailDto>('/orders', input, idempotencyKey),
