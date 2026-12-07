@@ -103,3 +103,4 @@ Order matters: Phase 1 comes first so every flow ships with integration tests. P
 ## Phase 9: Follow-ups
 
 - [x] **9.1** Shop prices for a delivery country: a "Delivery country: GB / IE" selector instead of the currency one, prices including that country's VAT in the shop and the basket, and checkout repricing the basket for a customer from the other country
+- [x] **9.2** Submission: a short summary at the top of the README that follows the brief's deliverables (8.1–8.7) and maps each requirement to its implementation; new screenshots of the current app
